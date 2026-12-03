@@ -10,7 +10,7 @@ def configure(app, overrides):
     names = """
         DATABASE_URL SECRET_KEY INTEGRATION_ENCRYPTION_KEY PUBLIC_BASE_URL PAYLINK_MODE
         FINIX_ENVIRONMENT FINIX_API_USERNAME FINIX_API_PASSWORD FINIX_APPLICATION_ID
-        FINIX_PROCESSOR FINIX_WEBHOOK_SIGNING_KEY CHECKOUT_TERMS_URL
+        FINIX_PROCESSOR FINIX_MAX_TRANSACTION_MINOR FINIX_WEBHOOK_SIGNING_KEY CHECKOUT_TERMS_URL
         QBO_CLIENT_ID QBO_CLIENT_SECRET QBO_REDIRECT_URI QBO_ENVIRONMENT QBO_WEBHOOK_VERIFIER
         SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_FROM EMAIL_TEST_TO ADMIN_TOKEN OUTBOUND_WEBHOOK_HOSTS
         LIVE_PAYMENTS_ENABLED SUPPORT_EMAIL
@@ -36,7 +36,7 @@ def configure(app, overrides):
         required.update({"ADMIN_TOKEN", "SUPPORT_EMAIL"})
     if cfg["LIVE_PAYMENTS_ENABLED"]:
         required.update({"FINIX_API_USERNAME", "FINIX_API_PASSWORD", "FINIX_APPLICATION_ID",
-                         "FINIX_WEBHOOK_SIGNING_KEY", "CHECKOUT_TERMS_URL"})
+                         "FINIX_WEBHOOK_SIGNING_KEY", "CHECKOUT_TERMS_URL", "FINIX_MAX_TRANSACTION_MINOR"})
     cfg["FINIX_ENVIRONMENT"] = cfg["FINIX_ENVIRONMENT"] or ("live" if mode == "production" else "sandbox")
     if cfg["FINIX_ENVIRONMENT"] != ("live" if mode == "production" else "sandbox"):
         raise RuntimeError("FINIX_ENVIRONMENT must match PAYLINK_MODE")
@@ -47,6 +47,13 @@ def configure(app, overrides):
         raise RuntimeError("Finix credentials are disabled in demo mode")
     if missing := sorted(name for name in required if not cfg[name]):
         raise RuntimeError("Missing configuration: " + ", ".join(missing))
+    try:
+        limit = int(cfg["FINIX_MAX_TRANSACTION_MINOR"] or "100000")
+        if not 1 <= limit <= 999999999:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise RuntimeError("FINIX_MAX_TRANSACTION_MINOR must be a positive amount in minor units") from None
+    cfg["FINIX_MAX_TRANSACTION_MINOR"] = limit
     base = urlsplit(cfg["PUBLIC_BASE_URL"] or "http://127.0.0.1:8000")
     if not base.hostname or base.username or base.query or base.fragment or base.path.rstrip("/"):
         raise RuntimeError("PUBLIC_BASE_URL must be an origin")

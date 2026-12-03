@@ -317,6 +317,7 @@ class SandboxTests(DemoTests):
         def wire(client, method, path, **kw):
             if path == "/onboarding_forms":
                 self.assertEqual(kw["payload"]["merchant_processors"], [{"processor": "DUMMY_V1"}])
+                self.assertEqual(kw["payload"]["onboarding_data"]["max_transaction_amount"], 100000)
                 return {"id": "obf_test", "application_id": "APtest",
                         "onboarding_link": {"link_url": "https://sandbox.payments-dashboard.com/merchant-onboarding"}}
             if path == "/onboarding_forms/obf_test":

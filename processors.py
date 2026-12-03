@@ -36,6 +36,7 @@ class Finix:
         self.base = f"https://finix.{env}-payments-api.com"
         self.processor_name = cfg["FINIX_PROCESSOR"] or ("DUMMY_V1" if self.sandbox else "FINIX_V1")
         self.origin = cfg["PUBLIC_BASE_URL"]
+        self.max_transaction_minor = cfg["FINIX_MAX_TRANSACTION_MINOR"]
 
     @staticmethod
     def identifier(value):
@@ -86,7 +87,10 @@ class Finix:
         row = self.request("POST", "/onboarding_forms", payload={
             "merchant_processors": [{"processor": self.processor_name}],
             "onboarding_link_details": details,
-            "onboarding_data": {"entity": {"business_name": merchant["name"][:60], "email": merchant["email"]}},
+            "onboarding_data": {
+                "max_transaction_amount": self.max_transaction_minor,
+                "entity": {"business_name": merchant["name"][:60], "email": merchant["email"]},
+            },
             "tags": {"paylink_merchant": merchant["id"]},
         })
         if row.get("application_id") != self.application:
