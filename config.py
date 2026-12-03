@@ -36,8 +36,8 @@ def configure(app, overrides):
         try:
             cfg["FINIX_SANDBOX_TEST_MERCHANT"] = str(UUID(sandbox_merchant))
         except (AttributeError, TypeError, ValueError):
-            raise RuntimeError("FINIX_SANDBOX_TEST_MERCHANT must be a Paylink merchant ID") from None
-    hosted = bool(os.getenv("RENDER"))
+            raise RuntimeError("FINIX_SANDBOX_TEST_MERCHANT must be a Magnus merchant ID") from None
+    hosted = any(os.getenv(name) for name in ("K_SERVICE", "CLOUD_RUN_JOB", "RENDER"))
     required = set()
     if hosted or mode != "demo":
         required.update({"DATABASE_URL", "SECRET_KEY", "INTEGRATION_ENCRYPTION_KEY", "PUBLIC_BASE_URL"})
@@ -70,7 +70,7 @@ def configure(app, overrides):
         raise RuntimeError("Invalid PUBLIC_BASE_URL scheme")
     cfg["PUBLIC_BASE_URL"] = f"{base.scheme}://{base.netloc}"
     cfg["SESSION_COOKIE_SECURE"] = base.scheme == "https"
-    cfg["TRUST_RENDER_PROXY"] = hosted
+    cfg["TRUST_HOSTING_PROXY"] = hosted
     cfg["SESSION_COOKIE_HTTPONLY"] = True
     cfg["SESSION_COOKIE_SAMESITE"] = "Lax"
     cfg["PERMANENT_SESSION_LIFETIME"] = 3600

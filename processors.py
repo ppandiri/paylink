@@ -150,7 +150,7 @@ class Finix:
         cfg = current_app.config
         row = self.request("POST", "/payment_links", payload={
             "merchant_id": self.identifier(merchant_id), "application_id": self.application,
-            "nickname": "Paylink invoice", "payment_frequency": "ONE_TIME",
+            "nickname": "Magnus invoice", "payment_frequency": "ONE_TIME",
             "is_multiple_use": False, "is_authorization": False, "allowed_payment_methods": methods,
             "amount_details": {"amount_type": "FIXED", "total_amount": payment["cents"],
                                "currency": payment["currency"]},
@@ -162,7 +162,7 @@ class Finix:
             },
             "branding": {"brand_color": "#17694A", "accent_color": "#F0F2EF", "button_font_color": "#FFFFFF",
                          "logo": self.origin + "/static/mark.svg", "icon": self.origin + "/static/mark.svg",
-                         "logo_alternative_text": "Paylink"},
+                         "logo_alternative_text": "Magnus"},
             "tags": {"paylink_payment": payment["id"]},
         })
         amount = row["amount_details"]

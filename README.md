@@ -1,6 +1,6 @@
-# Paylink
+# Magnus
 
-Paylink builds payment processing into the software a business already uses. Its commercial model is merchant pricing configured with Finix Fee Profiles, with residuals paid by Finix under Paylink’s approved commercial agreement. QuickBooks Online is the first accounting adapter. The application supports a local demonstration, a provider sandbox, and a separately gated production configuration.
+Magnus builds payment processing into the software a business already uses. Its commercial model is merchant pricing configured with Finix Fee Profiles, with residuals paid by Finix under Magnus’s approved commercial agreement. QuickBooks Online is the first accounting adapter. The application supports a local demonstration, a provider sandbox, and a separately gated production configuration.
 
 ## Run locally
 
@@ -27,19 +27,19 @@ Copy [.env.example](.env.example) to an ignored local file or set environment va
 
 ## Merchant and customer flow
 
-1. A business registers. A Paylink operator enters an immutable proposal under `/ops`. The business then accepts its rates and terms.
-2. Finix collects business details through hosted seller onboarding. Paylink retrieves application, identity and merchant status, assigns the accepted Fee Profile through the Merchant Profile API, and verifies assignment before opening checkout.
-3. The business connects its own QuickBooks company. With opt-in, Paylink sends a separate checkout email once per eligible, already-sent invoice. Finix collects the approved payment method on a hosted page.
-4. Paylink matches Finix transfer attempts to an issued single-use link and independently checks merchant, application, amount, currency and state. The worker posts the gross verified payment to the original QuickBooks invoice and reads it back to verify the linked amount.
-5. Finix collects fees and handles settlement. Paylink reports fee lines, estimates, and imported Finix billing settlements individually. Sandbox figures are labeled simulated.
+1. A business registers. A Magnus operator enters an immutable proposal under `/ops`. The business then accepts its rates and terms.
+2. Finix collects business details through hosted seller onboarding. Magnus retrieves application, identity and merchant status, assigns the accepted Fee Profile through the Merchant Profile API, and verifies assignment before opening checkout.
+3. The business connects its own QuickBooks company. With opt-in, Magnus sends a separate checkout email once per eligible, already-sent invoice. Finix collects the approved payment method on a hosted page.
+4. Magnus matches Finix transfer attempts to an issued single-use link and independently checks merchant, application, amount, currency and state. The worker posts the gross verified payment to the original QuickBooks invoice and reads it back to verify the linked amount.
+5. Finix collects fees and handles settlement. Magnus reports fee lines, estimates, and imported Finix billing settlements individually. Sandbox figures are labeled simulated.
 
-Intuit’s `InvoiceLink` is read-only. Paylink preserves the native Pay Now controls and invoice content. A third-party payment can still occur after a customer opens a Finix page. Paylink limits hosted link validity and flags conflicting accounting balances. Refunds, disputes, bank returns and net settlement adjustments require operator accounting review. ACH is disabled per merchant until verified and enabled by an operator. [Intuit invoice reference](https://developer.intuit.com/docs/api/accounting/invoice) · [Finix platform pricing](https://finix.com/pricing/platforms) · [Finix residuals](https://docs.finix.com/guides/platform-payments/monetizing-payments/platform-residuals)
+Intuit’s `InvoiceLink` is read-only. Magnus preserves the native Pay Now controls and invoice content. A third-party payment can still occur after a customer opens a Finix page. Magnus limits hosted link validity and flags conflicting accounting balances. Refunds, disputes, bank returns and net settlement adjustments require operator accounting review. ACH is disabled per merchant until verified and enabled by an operator. [Intuit invoice reference](https://developer.intuit.com/docs/api/accounting/invoice) · [Finix platform pricing](https://finix.com/pricing/platforms) · [Finix residuals](https://docs.finix.com/guides/platform-payments/monetizing-payments/platform-residuals)
 
 ## Guides and checks
 
 - [First Finix and QuickBooks sandbox payment](SANDBOX_SETUP.md)
 - [External API and adapter guide](INTEGRATION_GUIDE.md)
-- [Render and Neon deployment](DEPLOY.md)
+- [Google Cloud Run and Neon deployment](DEPLOY.md)
 - [Production and residual activation](PRODUCTION_CHECKLIST.md)
 - [Design notes and visual verification](DESIGN_SYSTEM.md)
 

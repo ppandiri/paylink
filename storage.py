@@ -63,7 +63,7 @@ def migrate():
 def check_environment(conn):
     row = conn.execute("SELECT mode FROM deployment_environment WHERE singleton=1").fetchone()
     if not row or row["mode"] != current_app.config["PAYLINK_MODE"]:
-        raise RuntimeError("Use a separate database for each Paylink environment")
+        raise RuntimeError("Use a separate database for each Magnus environment")
 
 
 def audit(conn, merchant, action, subject):

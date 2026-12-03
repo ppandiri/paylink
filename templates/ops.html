@@ -1,5 +1,5 @@
 {% extends "task.html" %}
-{% block title %}Operations · Paylink{% endblock %}
+{% block title %}Operations · Magnus{% endblock %}
 {% block content %}<section class="wrap ops">
 <h1>Operations.</h1><p>{{ 'Sandbox figures are simulated.' if mode != 'production' else 'Processing and accounting operations.' }}</p>
 <h2>Merchants</h2><form method="get" class="actions"><label>Search merchants<input name="q" value="{{ term }}" placeholder="Name or email"></label><label>Sort by<select name="sort"><option value="name" {% if sort=='name' %}selected{% endif %}>Name</option><option value="recent" {% if sort=='recent' %}selected{% endif %}>Newest</option><option value="status" {% if sort=='status' %}selected{% endif %}>Finix status</option></select></label><button class="button">Apply</button></form>

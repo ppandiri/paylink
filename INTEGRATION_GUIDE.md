@@ -1,4 +1,4 @@
-# Embed Paylink
+# Embed Magnus
 
 Give customers a checkout link in the software they already use. Keep bearer credentials in your backend. Issue keys using `flask --app app issue-key` with minimum scopes. Rotate by issuing a replacement, migrating clients, and running `flask --app app revoke-key KEY_ID`.
 
@@ -12,7 +12,7 @@ curl "${PAYLINK_URL}/api/v1/payment-links" \
 
 | Method and path | Scope | Behavior |
 | --- | --- | --- |
-| POST `/api/v1/payment-links` | `links:write` | Create and return the payment ID, status and Paylink URL. |
+| POST `/api/v1/payment-links` | `links:write` | Create and return the payment ID, status and Magnus URL. |
 | GET `/api/v1/payment-links/{id}` | `links:read` | Read the current status and associated transaction IDs. |
 | POST `/api/v1/payment-links/{id}/cancel` | `links:write` | Send an empty JSON object. Cancels a request before an active Finix page exists. |
 | GET `/api/v1/transactions/{id}` | `transactions:read` | Read verified processor/accounting state and refunds. |
@@ -28,4 +28,4 @@ Operators register callbacks with `flask --app app webhook-target MERCHANT_EMAIL
 
 Implement the provider’s authorization, credential refresh, revocation, normalized invoice retrieval, durable payment write and read-back. Register it in `integrations.ADAPTERS`, add connector routes, and enqueue provider-scoped invoice jobs. Keep the tenant and provider resource checks and express unsupported operations as capabilities. QuickBooks currently connects one realm per merchant. A change to a different company requires operator review to protect historical invoice associations.
 
-Paylink creates the linked gross QuickBooks Payment. Refunds, ACH returns, disputes, processor fees and net deposits require accounting review. A hosted link already issued can remain usable until expiry if the underlying invoice changes. Confirmed residuals come from Finix Billing Settlements and Billing Transfers.
+Magnus creates the linked gross QuickBooks Payment. Refunds, ACH returns, disputes, processor fees and net deposits require accounting review. A hosted link already issued can remain usable until expiry if the underlying invoice changes. Confirmed residuals come from Finix Billing Settlements and Billing Transfers.

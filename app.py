@@ -1,4 +1,4 @@
-"""Paylink web application and operator entry points."""
+"""Magnus web application and operator entry points."""
 import hmac
 import re
 import secrets
@@ -80,7 +80,7 @@ def security_checks():
     if request.endpoint == "health":
         return
     if cfg["SESSION_COOKIE_SECURE"] and not request.is_secure:
-        proxy_https = cfg["TRUST_RENDER_PROXY"] and request.headers.get("X-Forwarded-Proto") == "https"
+        proxy_https = cfg["TRUST_HOSTING_PROXY"] and request.headers.get("X-Forwarded-Proto") == "https"
         if not proxy_https:
             if request.method in {"GET", "HEAD"}:
                 return redirect(cfg["PUBLIC_BASE_URL"] + request.path, code=308)
@@ -405,7 +405,7 @@ def checkout(key):
                 conn.execute("UPDATE links SET status='paid',transaction_id=? WHERE id=? AND status='open'",
                              ("demo_" + new_key(), key))
                 return redirect(url_for("web.checkout", key=key))
-            return render_template("checkout.html", payment=legacy, seller="Paylink demonstration", legacy=True)
+            return render_template("checkout.html", payment=legacy, seller="Magnus demonstration", legacy=True)
         merchant = payment["merchant"]
         seller = (merchant_lock(conn, merchant) if request.method == "POST" else
                   conn.execute("SELECT * FROM merchants WHERE id=?", (merchant,)).fetchone())

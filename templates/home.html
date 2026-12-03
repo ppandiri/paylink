@@ -11,7 +11,7 @@
     <figcaption><span>From invoice to reconciliation</span><span class="caption-detail">Invoice issued → Payment verified → Record synced</span></figcaption>
   </figure>
 </section>
-<div class="wrap product-index"><a href="#integrations"><span>Accounting integration</span> QuickBooks Online <b aria-hidden="true">↗</b></a><a href="#workflow"><span>Payment collection</span> Finix-hosted checkout <b aria-hidden="true">↗</b></a><a href="{{ url_for('developers') }}"><span>For software vendors</span> Paylink API <b aria-hidden="true">↗</b></a></div>
+<div class="wrap product-index"><a href="#integrations"><span>Accounting integration</span> QuickBooks Online <b aria-hidden="true">↗</b></a><a href="#workflow"><span>Payment collection</span> Finix-hosted checkout <b aria-hidden="true">↗</b></a><a href="{{ url_for('developers') }}"><span>For software vendors</span> Magnus API <b aria-hidden="true">↗</b></a></div>
 <section class="pricing-section" id="pricing"><div class="wrap pricing-grid">
   <div><p class="section-label">Processing costs</p><h2>See what a different rate could save.</h2><p>Use a recent processing statement to compare the rates and fees you pay today with a proposed rate. The figures are estimates and depend on your actual transactions.</p></div>
   <div class="calculator">
@@ -35,13 +35,13 @@
 <section class="wrap workflow" id="workflow">
   <div class="section-intro"><p class="section-label">How it works</p><h2>The invoice stays<br>where it started.</h2></div>
   <ol class="timeline">
-    <li><div><h3>Connect QuickBooks Online</h3><p>Authorize Paylink once. Keep creating invoices and managing customers as you do today.</p></div></li>
-    <li><div><h3>Give customers a way to pay</h3><p>After you agree to pricing and complete Finix onboarding, Paylink can send a separate payment email for eligible invoices, with your permission.</p></div></li>
-    <li><div><h3>Let accounting catch up automatically</h3><p>Finix processes and settles payments. Paylink verifies the result and records the gross payment against the matching QuickBooks invoice.</p></div></li>
+    <li><div><h3>Connect QuickBooks Online</h3><p>Authorize Magnus once. Keep creating invoices and managing customers as you do today.</p></div></li>
+    <li><div><h3>Give customers a way to pay</h3><p>After you agree to pricing and complete Finix onboarding, Magnus can send a separate payment email for eligible invoices, with your permission.</p></div></li>
+    <li><div><h3>Let accounting catch up automatically</h3><p>Finix processes and settles payments. Magnus verifies the result and records the gross payment against the matching QuickBooks invoice.</p></div></li>
   </ol>
 </section>
 <section id="integrations" class="wrap integrations">
- <div class="integration-band"><div><p class="section-label">Integrations</p><h2>Built around QuickBooks Online.</h2><p>QuickBooks is the first accounting integration, currently in sandbox. Paylink sends its own checkout link and leaves the QuickBooks invoice and its Pay Now button intact.</p><a class="button button-light" href="{{ url_for('setup') }}">Set up your connection <span aria-hidden="true">↗</span></a></div><aside><span>FOR SOFTWARE VENDORS</span><h3>Build with the Paylink API.</h3><p>Create payment requests, check their status, and receive signed updates from your own software.</p><a class="text-link" href="{{ url_for('developers') }}">Read the developer guide <span aria-hidden="true">↗</span></a></aside></div>
+ <div class="integration-band"><div><p class="section-label">Integrations</p><h2>Built around QuickBooks Online.</h2><p>QuickBooks is the first accounting integration, currently in sandbox. Magnus sends its own checkout link and leaves the QuickBooks invoice and its Pay Now button intact.</p><a class="button button-light" href="{{ url_for('setup') }}">Set up your connection <span aria-hidden="true">↗</span></a></div><aside><span>FOR SOFTWARE VENDORS</span><h3>Build with the Magnus API.</h3><p>Create payment requests, check their status, and receive signed updates from your own software.</p><a class="text-link" href="{{ url_for('developers') }}">Read the developer guide <span aria-hidden="true">↗</span></a></aside></div>
 </section>
 <script src="{{ url_for('static', filename='calculator.js') }}" defer></script>
 {% endblock %}

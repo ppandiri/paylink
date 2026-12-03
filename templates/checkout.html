@@ -15,5 +15,5 @@
 <p class="payment-status">{{ 'This checkout simulates a payment.' if mode == 'demo' else ('Credit card, debit card, or US bank account' if bank else 'Credit or debit card') }}</p>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button">{{ 'Simulate payment' if mode == 'demo' else 'Continue to secure Finix checkout' }} <span aria-hidden="true">↗</span></button></form>
 {% else %}<p role="status" class="payment-status">{{ 'This payment link has expired.' if payment.status == 'expired' else 'This payment link is no longer available.' }}</p>{% endif %}
-</div><p>For questions about this invoice, contact the business that sent it.{% if support %} For checkout help, <a href="mailto:{{ support }}">contact Paylink</a>.{% endif %}</p>
+</div><p>For questions about this invoice, contact the business that sent it.{% if support %} For checkout help, <a href="mailto:{{ support }}">contact Magnus</a>.{% endif %}</p>
 </section>{% endblock %}

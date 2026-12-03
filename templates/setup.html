@@ -1,5 +1,5 @@
 {% extends "task.html" %}
-{% block title %}Integration setup · Paylink{% endblock %}
+{% block title %}Integration setup · Magnus{% endblock %}
 {% block content %}
 {% set active = processor and processor.status == 'APPROVED' and effective and price and effective.id == price.id %}
 {% set connected = qbo and qbo.status == 'connected' %}
@@ -14,7 +14,7 @@
 <p>{{ {'interchange_plus':'Interchange plus','interchange_dues':'Interchange plus with dues and assessments','blended':'Blended'}[price.strategy] }}.
 Card markup {{ '%.2f'|format(price.card_bps / 100) }}% + {{ money(price.card_fixed) }}. ACH {{ '%.2f'|format(price.ach_bps / 100) }}% + {{ money(price.ach_fixed) }}.</p>
 <form method="post" action="{{ url_for('web.accept') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="price" value="{{ price.id }}"><label class="check"><input type="checkbox" name="consent" value="yes" required><span>I accept this pricing and the <a href="{{ price.terms_url }}" target="_blank" rel="noopener noreferrer">processing terms</a>.</span></label><button class="button">Accept pricing</button></form>
-{% else %}<p>Your processing proposal is pending. Once Paylink has prepared it, you’ll review the card rates, ACH rates, and terms here.</p>{% endif %}</div>
+{% else %}<p>Your processing proposal is pending. Once Magnus has prepared it, you’ll review the card rates, ACH rates, and terms here.</p>{% endif %}</div>
 {% elif not active %}
 <div class="task-panel"><h2>Verify your business with Finix</h2><p>Finix handles your business verification and settlement details on its secure hosted form.</p>
 <p class="state">Status {{ (processor.status|string).replace('_',' ').lower() if processor else 'not started' }}</p>
@@ -23,10 +23,10 @@ Card markup {{ '%.2f'|format(price.card_bps / 100) }}% + {{ money(price.card_fix
 {% if processor %}<form class="short-form" method="post" action="{{ url_for('web.refresh_status') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Check status</button></form>{% endif %}</div>
 {% else %}
 <div class="task-panel"><h2>QuickBooks Online</h2>
-{% if connected %}<p class="state">Connected</p><p>You can return to QuickBooks. Paylink checks eligible invoices and records verified payments automatically.</p>
-<form method="post" action="{{ url_for('web.preferences') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><label class="check"><input type="checkbox" name="email_opt_in" value="yes" {% if seller.email_opt_in %}checked{% endif %}><span>Send a separate Paylink checkout email for eligible invoices already sent through QuickBooks.</span></label><button class="button">Save preferences</button></form>
+{% if connected %}<p class="state">Connected</p><p>You can return to QuickBooks. Magnus checks eligible invoices and records verified payments automatically.</p>
+<form method="post" action="{{ url_for('web.preferences') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><label class="check"><input type="checkbox" name="email_opt_in" value="yes" {% if seller.email_opt_in %}checked{% endif %}><span>Send a separate Magnus checkout email for eligible invoices already sent through QuickBooks.</span></label><button class="button">Save preferences</button></form>
 <hr><form method="post" action="{{ url_for('web.qbo_disconnect') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Disconnect QuickBooks</button></form>
-{% else %}<p>Authorize the company where you create invoices. Paylink leaves its native payment options intact.</p>
+{% else %}<p>Authorize the company where you create invoices. Magnus leaves its native payment options intact.</p>
 {% if qbo_configured %}<form method="post" action="{{ url_for('web.qbo_start') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button">{{ 'Reconnect QuickBooks' if qbo else 'Connect QuickBooks' }}</button></form>{% else %}<p>QuickBooks authorization is unavailable until Intuit credentials are configured.</p>{% endif %}
 {% endif %}
 </div>{% endif %}
