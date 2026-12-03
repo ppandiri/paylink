@@ -2,6 +2,7 @@
 import os
 import secrets
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from cryptography.fernet import Fernet
 
@@ -13,7 +14,7 @@ def configure(app, overrides):
         FINIX_PROCESSOR FINIX_MAX_TRANSACTION_MINOR FINIX_WEBHOOK_SIGNING_KEY CHECKOUT_TERMS_URL
         QBO_CLIENT_ID QBO_CLIENT_SECRET QBO_REDIRECT_URI QBO_ENVIRONMENT QBO_WEBHOOK_VERIFIER
         SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD EMAIL_FROM EMAIL_TEST_TO ADMIN_TOKEN OUTBOUND_WEBHOOK_HOSTS
-        LIVE_PAYMENTS_ENABLED SUPPORT_EMAIL
+        LIVE_PAYMENTS_ENABLED SUPPORT_EMAIL FINIX_SANDBOX_TEST_MERCHANT
     """.split()
     app.config.from_mapping({name: os.getenv(name) for name in names})
     app.config.update(DATABASE=os.getenv("DATABASE", "paylink.db"), MAX_CONTENT_LENGTH=256 * 1024)
@@ -28,6 +29,14 @@ def configure(app, overrides):
     cfg["LIVE_PAYMENTS_ENABLED"] = str(cfg["LIVE_PAYMENTS_ENABLED"]).lower() in {"1", "true"}
     if cfg["LIVE_PAYMENTS_ENABLED"] and mode != "production":
         raise RuntimeError("Live processing requires production mode")
+    sandbox_merchant = cfg["FINIX_SANDBOX_TEST_MERCHANT"]
+    if sandbox_merchant:
+        if mode != "sandbox":
+            raise RuntimeError("FINIX_SANDBOX_TEST_MERCHANT is only available in sandbox mode")
+        try:
+            cfg["FINIX_SANDBOX_TEST_MERCHANT"] = str(UUID(sandbox_merchant))
+        except (AttributeError, TypeError, ValueError):
+            raise RuntimeError("FINIX_SANDBOX_TEST_MERCHANT must be a Paylink merchant ID") from None
     hosted = bool(os.getenv("RENDER"))
     required = set()
     if hosted or mode != "demo":

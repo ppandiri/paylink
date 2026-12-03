@@ -14,3 +14,7 @@ Use test businesses and provider test payment details. Keep `LIVE_PAYMENTS_ENABL
 10. Set `SMTP_HOST`, `SMTP_PORT`, optional SMTP credentials, `EMAIL_FROM` and a controlled `EMAIL_TEST_TO` inbox. In Paylink connect the QuickBooks company and opt in to separate checkout emails. Create and send a test invoice from QuickBooks. Pay it via the link sent to the controlled inbox. Verify that QuickBooks shows one linked gross Payment for the correct customer and invoice.
 
 ACH checkout is US-only. Confirm the test rail and permissions with Finix before running `flask --app app set-ach owner@example.com enable`. Use Finix’s test tools to exercise pending, succeeded and returned transfers.
+
+## Test checkout with Finix-managed pricing
+
+When Finix has approved a synthetic test seller but has yet to enable API creation of custom Fee Profiles, set `FINIX_SANDBOX_TEST_MERCHANT` to that seller's Paylink merchant ID on the sandbox preview. The test seller must accept a sandbox quote and be approved on `DUMMY_V1`. This allows card checkout for that single test seller with Finix's sandbox pricing. Paylink records the actual transfer and processor-reported fees without attaching the unapplied quote or estimating its fees and residual. Custom pricing remains unverified until a real Fee Profile is assigned.

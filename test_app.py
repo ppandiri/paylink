@@ -88,6 +88,12 @@ class DemoTests(unittest.TestCase):
                                                        "csrf": self.token()})
         self.assertEqual(bad.status_code, 401)
 
+    def test_sandbox_checkout_fallback_cannot_be_configured_in_demo_or_production(self):
+        for mode in ("demo", "production"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(RuntimeError, "only available in sandbox mode"):
+                create_app({"PAYLINK_MODE": mode, "QBO_ENVIRONMENT": "production" if mode == "production" else "sandbox",
+                            "FINIX_SANDBOX_TEST_MERCHANT": "aaaa0000-0000-0000-0000-000000000000"})
+
     def test_finix_registration_probe_does_not_accept_unsigned_events(self):
         endpoint = "/hooks/finix"
         self.assertEqual(self.client.post(endpoint).status_code, 204)
@@ -264,6 +270,38 @@ class SandboxTests(DemoTests):
         self.drain()
         with self.app.app_context(), db() as conn:
             self.assertEqual(conn.execute("SELECT status FROM refunds").fetchone()["status"], "completed")
+
+    @patch.object(Finix, "request", autospec=True)
+    def test_card_only_fallback_for_configured_sandbox_merchant(self, provider):
+        merchant = self.ready(ach=True)
+        with self.app.app_context(), db(write=True) as conn:
+            conn.execute("UPDATE pricing SET effective=NULL,fee_profile=NULL WHERE merchant=?", (merchant,))
+
+        def wire(client, method, path, **kwargs):
+            if path == "/payment_links":
+                self.assertEqual(kwargs["payload"]["allowed_payment_methods"], ["PAYMENT_CARD"])
+            return self.wire(method, path, **kwargs)
+
+        provider.side_effect = wire
+        payment = self.create_link(self.key(merchant)).json
+        path = urlsplit(payment["payment_url"]).path
+        self.client.get(path)
+        self.assertEqual(self.client.post(path, data={"csrf": self.token()}).status_code, 503)
+        self.app.config["FINIX_SANDBOX_TEST_MERCHANT"] = merchant
+        self.assertEqual(self.client.post(path, data={"csrf": self.token()}).status_code, 303)
+
+        event = {"id": "event_fallback",
+                 "_embedded": {"transfer_attempts": [{"entity_id": "payment_link_test"}]}}
+        self.assertEqual(self.signed_finix(event).status_code, 204)
+        self.drain(("fees",))
+        with self.app.app_context(), db() as conn:
+            checkout = conn.execute("SELECT pricing_verified FROM checkout_sessions").fetchone()
+            tx = conn.execute("SELECT * FROM transactions").fetchone()
+            self.assertEqual(checkout["pricing_verified"], 0)
+            self.assertEqual(tx["status"], "paid")
+            self.assertIsNone(tx["pricing_id"])
+            self.assertIsNone(tx["estimated_fee"])
+            self.assertIsNone(tx["estimated_residual"])
 
     @patch.object(Finix, "request", autospec=True)
     def test_ach_pending_paid_returned_and_wrong_amount(self, provider):

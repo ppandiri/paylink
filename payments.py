@@ -132,9 +132,16 @@ def initialize_checkout(conn, payment, merchant):
         raise PaymentError("processor_unavailable", 503)
     price = effective(conn, merchant["id"])
     offered = latest(conn, merchant["id"])
-    if (not price or price["id"] != offered["id"] or
-            remote.get("merchant_profile") != local["profile_id"] or
-            client.fee_profile(local["profile_id"]) != price["fee_profile"]):
+    if not local["profile_id"] or remote.get("merchant_profile") != local["profile_id"]:
+        raise PaymentError("merchant_pricing_not_active", 503)
+    priced = bool(price and offered and price["id"] == offered["id"] and price["fee_profile"] and
+                  client.fee_profile(local["profile_id"]) == price["fee_profile"])
+    sandbox_test = (
+        not priced and price is None and offered and offered["accepted"] and client.sandbox and
+        current_app.config["PAYLINK_MODE"] == "sandbox" and remote.get("processor") == "DUMMY_V1" and
+        merchant["id"] == current_app.config["FINIX_SANDBOX_TEST_MERCHANT"]
+    )
+    if not priced and not sandbox_test:
         raise PaymentError("merchant_pricing_not_active", 503)
     if active:
         if active["status"] == "active" and active["expires"] > now() + 10:
@@ -144,7 +151,7 @@ def initialize_checkout(conn, payment, merchant):
     if minutes < 1:
         raise PaymentError("payment_unavailable")
     methods = ["PAYMENT_CARD"]
-    if merchant["allow_ach"] and payment["currency"] == "USD":
+    if not sandbox_test and merchant["allow_ach"] and payment["currency"] == "USD":
         # ACH permission is opted in only after an operator verifies the merchant's underwriting.
         methods.append("BANK_ACCOUNT")
     identifier = uuid.uuid4().hex
@@ -154,10 +161,13 @@ def initialize_checkout(conn, payment, merchant):
         raise ReviewRequired("finix_checkout_expiration_mismatch")
     conn.execute(
         "INSERT INTO checkout_sessions(id,merchant,payment,provider_link,token,pricing_id,method,status,"
-        "cents,currency,created,expires) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-        (identifier, merchant["id"], payment["id"], row["id"], encrypt(row["link_url"]), price["id"],
-         "card_ach" if len(methods) == 2 else "card", "active", payment["cents"], payment["currency"], now(), expiry),
+        "cents,currency,created,expires,pricing_verified) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (identifier, merchant["id"], payment["id"], row["id"], encrypt(row["link_url"]), offered["id"],
+         "card_ach" if len(methods) == 2 else "card", "active", payment["cents"], payment["currency"], now(), expiry,
+         int(priced)),
     )
+    if sandbox_test:
+        audit(conn, merchant["id"], "sandbox_checkout_without_custom_pricing", identifier)
     enqueue(conn, merchant["id"], "checkout_reconcile", identifier, "checkout:" + identifier, delay=60)
     return row["link_url"]
 
@@ -165,7 +175,7 @@ def initialize_checkout(conn, payment, merchant):
 def persist_payment(conn, payment, checkout, provider_id, method, state):
     merchant = payment["merchant"]
     tx_id = str(uuid.uuid4())
-    price_id = checkout["pricing_id"] if checkout else None
+    price_id = checkout["pricing_id"] if checkout and checkout["pricing_verified"] else None
     cents = checkout["cents"] if checkout else payment["cents"]
     currency = checkout["currency"] if checkout else payment["currency"]
     estimates = (None, None, None)
