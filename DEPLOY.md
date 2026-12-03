@@ -1,10 +1,9 @@
-# Deploy Paylink demo on Render
-1. Create a free Neon database at https://neon.tech/ and copy its PostgreSQL connection URL (keep private).
-2. Push the contents of this folder to a GitHub repository, with render.yaml at its root.
-3. At https://dashboard.render.com/ select New > Blueprint and connect that repository.
-4. Enter DATABASE_URL and a strong unique ADMIN_PASSWORD when prompted. SECRET_KEY is generated automatically.
-5. Confirm the free web service plan and deploy. Open the assigned onrender.com URL and sign in. Create a test link and simulate a payment.
+# Render and Neon
 
-Alternatively create a Python Web Service manually, using `pip install -r requirements.txt` and `gunicorn --bind 0.0.0.0:$PORT app:app`. Set all three environment variables manually in that case.
+The Blueprint describes the demo web service and disables automatic deployment. It installs Python dependencies, runs additive migrations, starts Gunicorn and checks `/healthz`. Populate its required variables in Render and use the assigned HTTPS origin as `PUBLIC_BASE_URL`. Match the existing Render service and account before applying the blueprint. If the service was configured manually, copy the build/start commands and health path from [render.yaml](render.yaml).
 
-Demo only: no live payments or accounting writes. Single administrator; not production ready. Free services can sleep. Do not enter real customer data.
+Use Neon with one database per mode and a TLS connection string. Preserve the existing demo database and test the migration on a disposable branch. SQLite is for local demo use. Deploy web and worker from the same revision and environment. An application rollback can retain the additive tables and preserved legacy records.
+
+Render free web instances can sleep and have restricted SMTP ports. For a short sandbox evaluation, run `flask --app app worker` from a workstation using the same sandbox database and configuration. A one-shot `flask --app app worker --once` is also available. Production requires an approved always-on web service and independent background worker. Use an environment where outbound SMTP is available for email jobs. Monitor age of pending, review and dispatching jobs separately from web health.
+
+[Render free services](https://render.com/docs/free) · [Render background workers](https://render.com/docs/background-workers) · [Neon branching](https://neon.com/docs/introduction/branching)

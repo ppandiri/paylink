@@ -3,12 +3,22 @@ services:
     name: paylink-demo
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --bind 0.0.0.0:$PORT app:app
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    buildCommand: python -m pip install --upgrade 'pip>=26.2' && python -m pip install -r requirements.txt
+    startCommand: flask --app app migrate && gunicorn --config gunicorn.conf.py app:app
     envVars:
+      - key: PAYLINK_MODE
+        value: demo
+      - key: LIVE_PAYMENTS_ENABLED
+        value: "false"
       - key: SECRET_KEY
         generateValue: true
-      - key: ADMIN_PASSWORD
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: INTEGRATION_ENCRYPTION_KEY
         sync: false
       - key: DATABASE_URL
+        sync: false
+      - key: PUBLIC_BASE_URL
         sync: false

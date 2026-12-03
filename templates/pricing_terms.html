@@ -1,0 +1,11 @@
+{% extends "task.html" %}
+{% block title %}Processing pricing · Paylink{% endblock %}
+{% block content %}<section class="task-layout">
+<h1>Processing pricing.</h1>
+<div class="task-panel">
+<p>{{ {'interchange_plus':'Interchange plus','interchange_dues':'Interchange plus with dues and assessments','blended':'Blended'}[price.strategy] }}</p>
+<p>Card {{ price.card_bps }} basis points plus {{ money(price.card_fixed) }} per transaction.</p>
+<p>ACH {{ price.ach_bps }} basis points plus {{ money(price.ach_fixed) }} per transaction.</p>
+<p>See the <a href="{{ price.terms_url }}">processing agreement</a> for applicable fees and terms.</p>
+</div><a class="text-link" href="{{ url_for('setup') }}">Back to setup</a>
+</section>{% endblock %}

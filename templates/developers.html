@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Developer guide · Paylink{% endblock %}
+{% block content %}<article class="prose">
+<h1>Build with Paylink.</h1><p>Use the Paylink API to give customers a hosted payment link from your own software. Ask Paylink for a merchant-scoped API key.</p>
+<h2>Create a payment link</h2>
+<p>Send amounts in integer minor units. Include an <code>Idempotency-Key</code> so you can retry the same operation safely.</p>
+<pre><code>POST /api/v1/payment-links
+Authorization: Bearer &lt;merchant API key&gt;
+Idempotency-Key: purchase-1042
+Content-Type: application/json
+
+{"amount_minor":24500,"currency":"USD",
+ "description":"Invoice 1042","external_reference":"invoice-1042"}</code></pre>
+<h2>Read or cancel a request</h2><p>Use <code>GET /api/v1/payment-links/{id}</code> to refresh the status. To cancel an eligible request, send <code>POST /api/v1/payment-links/{id}/cancel</code> with an idempotency key and an empty JSON object.</p>
+<h2>Transactions and updates</h2><p>Read transaction details from <code>GET /api/v1/transactions/{id}</code>. A scoped key can request a card refund with <code>POST /api/v1/transactions/{id}/refund</code>, an idempotency key, and the refund amount in <code>amount_minor</code>.</p><p>Paylink signs webhook deliveries with HMAC-SHA256 over the timestamp, a period, and the raw request body. Verify the signature and deduplicate by event ID before taking action.</p>
+</article>{% endblock %}

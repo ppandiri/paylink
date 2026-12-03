@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Paylink connects payment processing to the software your business already uses.">
+<link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
+<title>{% block title %}Paylink · Payments that fit your workflow{% endblock %}</title>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+{% macro brand() %}<a class="brand" href="{{ url_for('home') }}"><img width="30" height="30" src="{{ url_for('static', filename='mark.svg') }}" alt="">Paylink<span>.</span></a>{% endmacro %}
+{% block header %}<header class="site-header"><div class="wrap nav">
+{{ brand() }}
+<nav aria-label="Main"><a href="{{ url_for('home') }}#workflow">How it works</a><a href="{{ url_for('home') }}#pricing">Pricing</a><a href="{{ url_for('home') }}#integrations">Integrations</a><a href="{{ url_for('developers') }}">Developers</a></nav>
+<a class="button button-small" href="{{ url_for('setup') }}">Get started <span aria-hidden="true">↗</span></a>
+</div></header>{% endblock %}
+<main id="main">{% block content %}{% endblock %}</main>
+{% block footer %}<footer class="site-footer"><div class="wrap footer-row">{{ brand() }}<p>Payment infrastructure for the way you work.</p><nav aria-label="Footer"><a href="{{ url_for('developers') }}">Developers</a><a href="{{ url_for('policy', page='privacy') }}">Privacy</a><a href="{{ url_for('policy', page='terms') }}">Terms</a>{% if support %}<a href="mailto:{{ support }}">Support</a>{% endif %}</nav></div></footer>{% endblock %}
+</body>
+</html>

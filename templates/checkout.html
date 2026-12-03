@@ -1,0 +1,19 @@
+{% extends "task.html" %}
+{% block title %}Payment · {{ seller }}{% endblock %}
+{% block header %}<header class="simple-header"><div class="wrap nav">{{ brand() }}</div></header>
+{% if mode != 'production' %}<div class="sandbox">{{ 'Simulation only · No money will move' if mode == 'demo' else 'Finix Sandbox · Use test payment details only' }}</div>{% endif %}{% endblock %}
+{% block content %}<section class="checkout-layout">
+<h1>{{ seller }}</h1>
+<div class="payment-card">
+<p class="description">{{ payment.description }}</p>
+<p class="amount">{{ money(payment.cents) }}</p>
+<p>{{ payment.currency|default('USD') }}</p>
+{% if payment.status == 'paid' %}<p role="status" class="payment-status state">{{ 'Demo payment complete' if mode == 'demo' else 'Payment confirmed' }}.</p>
+{% elif payment.status == 'pending' or (checking and payment.status == 'open') %}<p role="status" class="payment-status">We’re checking the payment status. If you already submitted your payment, wait for confirmation before trying again.</p><a class="text-link" href="?checking=1">Refresh status</a>{% if payment.status == 'open' %}<a class="text-link" href="{{ request.path }}">Return to payment</a>{% endif %}
+{% elif payment.status == 'failed' or payment.status == 'returned' %}<p role="status" class="payment-status">The payment {{ payment.status }}. Contact the business for help before trying again.</p>
+{% elif payment.status == 'open' %}
+<p class="payment-status">{{ 'This checkout simulates a payment.' if mode == 'demo' else ('Credit card, debit card, or US bank account' if bank else 'Credit or debit card') }}</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button">{{ 'Simulate payment' if mode == 'demo' else 'Continue to secure Finix checkout' }} <span aria-hidden="true">↗</span></button></form>
+{% else %}<p role="status" class="payment-status">{{ 'This payment link has expired.' if payment.status == 'expired' else 'This payment link is no longer available.' }}</p>{% endif %}
+</div><p>For questions about this invoice, contact the business that sent it.{% if support %} For checkout help, <a href="mailto:{{ support }}">contact Paylink</a>.{% endif %}</p>
+</section>{% endblock %}
