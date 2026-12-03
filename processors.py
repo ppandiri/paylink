@@ -66,7 +66,7 @@ class Finix:
                 "finix.payments-dashboard.com", "www.payments-dashboard.com", "payments-dashboard.com"
             }
         else:
-            allowed = {"link.sandbox-payments-checkout.com"} if self.sandbox else {
+            allowed = {"link.sandbox-payments-checkout.com", "link.sandbox-payment-form.com"} if self.sandbox else {
                 "link.payments-checkout.com", "link.live-payments-checkout.com"
             }
         if parts.scheme != "https" or parts.netloc not in allowed:
