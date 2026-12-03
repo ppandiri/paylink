@@ -88,6 +88,14 @@ class DemoTests(unittest.TestCase):
                                                        "csrf": self.token()})
         self.assertEqual(bad.status_code, 401)
 
+    def test_finix_registration_probe_does_not_accept_unsigned_events(self):
+        endpoint = "/hooks/finix"
+        self.assertEqual(self.client.post(endpoint).status_code, 204)
+        self.assertEqual(self.client.post(endpoint, json={}).status_code, 204)
+        self.assertEqual(self.client.post(endpoint, json={"id": "unsigned"}).status_code, 401)
+        with self.app.app_context(), db() as conn:
+            self.assertIsNone(conn.execute("SELECT 1 FROM events").fetchone())
+
     def test_legacy_data_survives_idempotent_migration(self):
         with self.app.app_context(), db(write=True) as conn:
             conn.execute("INSERT INTO links(id,description,cents) VALUES ('legacy','Prototype',1200)")

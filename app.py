@@ -462,8 +462,13 @@ def qbo_webhook():
 
 @web.post("/hooks/finix")
 def finix_webhook():
+    raw = request.get_data()
+    # Finix sends an empty probe before returning the signing key. Acknowledge
+    # that probe without accepting or storing a webhook event.
+    if raw.strip() in {b"", b"{}"}:
+        return "", 204
     verifier = current_app.config["FINIX_WEBHOOK_SIGNING_KEY"]
-    if not finix_signature(request.headers.get("Finix-Signature", ""), request.get_data(), verifier):
+    if not finix_signature(request.headers.get("Finix-Signature", ""), raw, verifier):
         abort(401)
     data = request.get_json()
     if not isinstance(data, dict) or not isinstance(data.get("id"), str) or len(data["id"]) > 100:
