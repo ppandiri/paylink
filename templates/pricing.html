@@ -1,0 +1,13 @@
+{% extends "task.html" %}
+{% block title %}Pricing proposal · Magnus{% endblock %}
+{% block content %}<section class="task-layout"><h1>Processing proposal.</h1><p>{{ seller.name }}</p>
+<div class="task-panel"><form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+<label>Pricing strategy<select name="strategy">{% for value,label in [('interchange_plus','Interchange plus'),('interchange_dues','Interchange plus with dues and assessments'),('blended','Blended')] %}<option value="{{ value }}" {% if price and price.strategy==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<div class="field-grid">{% for key,label in [('card_bps','Card markup (bps)'),('card_fixed','Card fixed fee (minor units)'),('ach_bps','ACH rate (bps)'),('ach_fixed','ACH fixed fee (minor units)')] %}<label>{{ label }}<input type="number" name="{{ key }}" min="0" value="{{ price[key] if price else 0 }}" required></label>{% endfor %}</div>
+<label>Processing terms URL<input type="url" name="terms_url" value="{{ price.terms_url if price else '' }}" required></label>
+<details><summary>Estimated Finix and operating costs</summary><div class="field-grid">{% for key in assumptions %}<label>{{ key|replace('_',' ')|capitalize }}<input type="number" name="{{ key }}" min="0" value="{{ costs.get(key,'') }}"></label>{% endfor %}</div></details>
+<details {% if scenario %}open{% endif %}><summary>Compare with current processing</summary><div class="field-grid">{% for key,label in [('volume','Monthly volume (minor units)'),('count','Monthly transaction count'),('current_bps','Current rate (bps)'),('current_fixed','Current fixed fee (minor units)'),('current_monthly','Current monthly fee (minor units)')] %}<label>{{ label }}<input type="number" name="{{ key }}" min="0" value="{{ submitted.get(key,0) }}"></label>{% endfor %}</div><button name="action" value="compare" class="button button-outline">Compare estimates</button></details>
+{% if scenario %}<dl class="numeric">{% for key,val in scenario.items() %}<dt>{{ key|replace('_',' ')|capitalize }}</dt><dd>{{ money(val) }}</dd>{% endfor %}</dl>{% endif %}
+<button class="button" name="action" value="offer">Save merchant proposal</button>
+</form></div></section>{% endblock %}

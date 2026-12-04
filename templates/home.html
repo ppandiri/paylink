@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="wrap masthead">
+  <div class="hero-text">
+    <h1>Better payments.<br><span>Same software.</span></h1>
+    <p>Compare processing costs, give customers a secure way to pay, and keep your invoices and accounting in the software you already use.</p>
+    <div class="actions"><a class="button" href="#pricing">Calculate your savings <span aria-hidden="true">↘</span></a><a class="text-link" href="#workflow">See how it works <span aria-hidden="true">↓</span></a></div>
+  </div>
+  <figure class="engraving">
+    <img src="{{ url_for('static', filename='remittance.svg') }}" width="780" height="570" alt="A continuous engraved ribbon traces an invoice from issue to verified payment and accounting sync.">
+    <figcaption><span>From invoice to reconciliation</span><span class="caption-detail">Invoice issued → Payment verified → Record synced</span></figcaption>
+  </figure>
+</section>
+<div class="wrap product-index"><a href="#integrations"><span>Accounting integration</span> QuickBooks Online <b aria-hidden="true">↗</b></a><a href="#workflow"><span>Payment collection</span> Finix-hosted checkout <b aria-hidden="true">↗</b></a><a href="{{ url_for('developers') }}"><span>For software vendors</span> Magnus API <b aria-hidden="true">↗</b></a></div>
+<section class="pricing-section" id="pricing"><div class="wrap pricing-grid">
+  <div><p class="section-label">Processing costs</p><h2>See what a different rate could save.</h2><p>Use a recent processing statement to compare the rates and fees you pay today with a proposed rate. The figures are estimates and depend on your actual transactions.</p></div>
+  <div class="calculator">
+    <form id="cost-calculator">
+      <div class="field-grid"><label>Monthly payment volume <span class="input-unit"><span>$</span><input name="volume" value="50000" inputmode="decimal" required></span></label>
+      <label>Transactions per month <input name="count" value="400" inputmode="numeric" required></label>
+      <label>Current percentage <span class="input-unit trailing"><input name="current" value="2.90" inputmode="decimal" required><span>%</span></span></label>
+      <label>Proposed percentage <span class="input-unit trailing"><input name="proposed" value="2.70" inputmode="decimal" required><span>%</span></span></label>
+      <label>Current fee per transaction <span class="input-unit"><span>$</span><input name="fixed" value="0.30" inputmode="decimal" required></span></label>
+      <label>Proposed fee per transaction <span class="input-unit"><span>$</span><input name="new_fixed" value="0.30" inputmode="decimal" required></span></label>
+      </div>
+      <p id="calc-error" class="form-error" role="alert" hidden>Enter positive volume and transaction count, and rates from 0 to 100 with up to two decimal places.</p>
+      <noscript><p>Enable JavaScript to update the estimates.</p></noscript>
+      <div class="cost-result" aria-live="polite">
+        <div class="comparison"><div><span>Current monthly cost</span><strong id="current-cost">$1,570.00</strong></div><progress id="current-bar" value="157000" max="157000" aria-label="Current cost relative to the higher estimate"></progress><div><span>Proposed monthly cost</span><strong id="new-cost">$1,470.00</strong></div><progress id="proposed-bar" value="147000" max="157000" aria-label="Proposed cost relative to the higher estimate"></progress></div>
+        <div class="savings"><span id="savings-label">Estimated monthly savings</span><strong id="monthly">$100.00</strong><small id="annual">$1,200.00 annually</small></div>
+      </div>
+    </form>
+  </div>
+</div></section>
+<section class="wrap workflow" id="workflow">
+  <div class="section-intro"><p class="section-label">How it works</p><h2>The invoice stays<br>where it started.</h2></div>
+  <ol class="timeline">
+    <li><div><h3>Connect QuickBooks Online</h3><p>Authorize Magnus once. Keep creating invoices and managing customers as you do today.</p></div></li>
+    <li><div><h3>Give customers a way to pay</h3><p>After you agree to pricing and complete Finix onboarding, Magnus can send a separate payment email for eligible invoices, with your permission.</p></div></li>
+    <li><div><h3>Let accounting catch up automatically</h3><p>Finix processes and settles payments. Magnus verifies the result and records the gross payment against the matching QuickBooks invoice.</p></div></li>
+  </ol>
+</section>
+<section id="integrations" class="wrap integrations">
+ <div class="integration-band"><div><p class="section-label">Integrations</p><h2>Built around QuickBooks Online.</h2><p>QuickBooks is the first accounting integration, currently in sandbox. Magnus sends its own checkout link and leaves the QuickBooks invoice and its Pay Now button intact.</p><a class="button button-light" href="{{ url_for('setup') }}">Set up your connection <span aria-hidden="true">↗</span></a></div><aside><span>FOR SOFTWARE VENDORS</span><h3>Build with the Magnus API.</h3><p>Create payment requests, check their status, and receive signed updates from your own software.</p><a class="text-link" href="{{ url_for('developers') }}">Read the developer guide <span aria-hidden="true">↗</span></a></aside></div>
+</section>
+<script src="{{ url_for('static', filename='calculator.js') }}" defer></script>
+{% endblock %}

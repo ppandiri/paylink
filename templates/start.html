@@ -1,0 +1,6 @@
+{% extends "task.html" %}
+{% block title %}Get started · Magnus{% endblock %}
+{% block content %}<section class="task-layout">
+<h1>Set up Magnus.</h1><p>Register your business, review the proposed processing fees, then connect Finix and QuickBooks Online.</p>
+<div class="actions"><a class="button" href="{{ url_for('web.register') }}">Register your business <span aria-hidden="true">↗</span></a><a class="text-link" href="{{ url_for('web.signin') }}">Sign in to continue</a></div>
+</section>{% endblock %}

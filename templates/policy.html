@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Privacy' if page == 'privacy' else 'Terms' }} · Magnus{% endblock %}
+{% block content %}<article class="prose">
+{% if page == 'privacy' %}<h1>Privacy.</h1><p>Magnus stores business contact information, connection credentials, invoice references, and transaction records to operate this service. Finix collects payment and onboarding details on its hosted pages. Your QuickBooks connection can be revoked from Magnus settings.</p>{% else %}
+<h1>{{ 'Sandbox terms' if mode != 'production' else 'Payment terms' }}.</h1>
+{% if mode != 'production' %}<p>Use test businesses and test payment information in this environment. Pricing and transaction results are for evaluation only. Contact Magnus before using the service for live processing.</p>{% else %}<p>Payments are processed by Finix for the business named at checkout. The applicable merchant processing agreement and checkout terms govern your transaction.</p>{% endif %}
+{% endif %}{% if support %}<p>For questions or data requests, <a href="mailto:{{ support }}">contact Magnus</a>.</p>{% endif %}
+</article>{% endblock %}

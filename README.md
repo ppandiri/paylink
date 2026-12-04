@@ -1,33 +1,53 @@
-# Paylink — local MVP
+# Magnus
 
-A single-merchant payment link prototype with a Flask backend, SQLite persistence and a responsive merchant dashboard. No Stripe dependency. All checkout payments are simulated; no card or bank details are collected.
+Magnus builds payment processing into the software a business already uses. Its commercial model is merchant pricing configured with Finix Fee Profiles, with residuals paid by Finix under Magnus’s approved commercial agreement. QuickBooks Online is the first accounting adapter. The application supports a local demonstration, a provider sandbox, and a separately gated production configuration.
 
-## Run
+## Run locally
 
 ```sh
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade 'pip>=26.2'
 pip install -r requirements.txt
-python app.py
+flask --app app run --port 8000
 ```
 
-Open http://127.0.0.1:8000 and sign in with `demo-password`. Create a link, open it, simulate a payment and return to the dashboard. Duplicate submissions cannot replace the transaction reference. Links persist in paylink.db. Set ADMIN_PASSWORD and SECRET_KEY environment variables to customize local settings. Do not expose this development server to the internet.
+Open http://127.0.0.1:8000. Register a test business under **Get started**. A local demo uses SQLite. Create a merchant-scoped API key using the integration guide and use the returned URL to simulate a payment. The operator interface at `/ops` is enabled when `ADMIN_TOKEN` is configured. If you select a different origin, set `PUBLIC_BASE_URL` accordingly.
 
-## Integration status
+## Architecture
 
-- `integrations.py`: Helcim checkout initialization using documented API, card only for now. Use a developer test account, never production credentials with untested code. The adapter is NOT called by the demo. Next: render HelcimPay.js, securely store secret tokens, verify transaction hashes and independently reconcile processor transactions; prevent concurrent live checkout sessions and handle ambiguous outcomes before allowing retries.
-- QuickBooks sandbox adapter reads outstanding invoices with a supplied access token and builds a linked Payment payload. It does NOT write accounting records. Next: implement OAuth consent/state/refresh, tenant-scoped encrypted tokens, import UI, invoice balance validation and idempotent payment synchronization.
-- No webhook ingestion, partner revenue attribution, ACH, merchant onboarding or production payouts implemented yet. ACH must distinguish pending, settled and returned payments. Do not assume partner revenue sharing until a contract is approved.
-- Before deployment: multi-tenant access control, password hashing or managed authentication, rate limiting, HTTPS, durable event processing, audit logging, monitoring, secrets management, PCI assessment, fraud/dispute handling and processor approval.
+- `app.py` contains Flask routes for onboarding, checkout, operations and the versioned software API. Jinja, CSS and lightweight JavaScript live under `templates/` and `static/`.
+- `processors.py` makes authenticated Finix calls for hosted seller onboarding, Merchant Profiles, Fee Profiles, one-time hosted checkout, transfers, refunds and fee lookups.
+- `integrations.py` contains the accounting adapter contract, QuickBooks implementation and redacted provider transport.
+- `payments.py` validates ownership and amount, serializes payment operations per merchant and writes verified financial and accounting events.
+- `storage.py`, `migrations/` and `jobs.py` store separate deployment environments and process durable PostgreSQL jobs with row locks and bounded backoff. Failed or ambiguous operations surface in `/ops`.
+- `revenue.py` estimates charges, costs and residuals from versioned pricing and configurable assumptions. Transfers retain their pricing version and estimates. Finix fee lines and imported billing statements remain separate data sources.
 
-Official references:
-- https://devdocs.helcim.com/docs/initialize-helcimpayjs
-- https://devdocs.helcim.com/docs/render-helcimpayjs
-- https://devdocs.helcim.com/docs/validate-helcimpayjs
-- https://developer.intuit.com/app/developer/qbo/docs/develop/authentication-and-authorization/oauth-2.0
-- https://developer.intuit.com/app/developer/qbo/docs/api/accounting/all-entities/payment
+Copy [.env.example](.env.example) to an ignored local file or set environment variables individually. To export local settings use `set -a; source .env; set +a`. Generate stable, separate credentials and use a separate database per environment. Legacy demo links are preserved in their original table. Migration binds the database to one mode.
 
-## Tests
-`python -m unittest -v`
+## Merchant and customer flow
 
-See DEPLOY.md for Render deployment.
+1. A business registers. A Magnus operator enters an immutable proposal under `/ops`. The business then accepts its rates and terms.
+2. Finix collects business details through hosted seller onboarding. Magnus retrieves application, identity and merchant status, assigns the accepted Fee Profile through the Merchant Profile API, and verifies assignment before opening checkout.
+3. The business connects its own QuickBooks company. With opt-in, Magnus sends a separate checkout email once per eligible, already-sent invoice. Finix collects the approved payment method on a hosted page.
+4. Magnus matches Finix transfer attempts to an issued single-use link and independently checks merchant, application, amount, currency and state. The worker posts the gross verified payment to the original QuickBooks invoice and reads it back to verify the linked amount.
+5. Finix collects fees and handles settlement. Magnus reports fee lines, estimates, and imported Finix billing settlements individually. Sandbox figures are labeled simulated.
+
+Intuit’s `InvoiceLink` is read-only. Magnus preserves the native Pay Now controls and invoice content. A third-party payment can still occur after a customer opens a Finix page. Magnus limits hosted link validity and flags conflicting accounting balances. Refunds, disputes, bank returns and net settlement adjustments require operator accounting review. ACH is disabled per merchant until verified and enabled by an operator. [Intuit invoice reference](https://developer.intuit.com/docs/api/accounting/invoice) · [Finix platform pricing](https://finix.com/pricing/platforms) · [Finix residuals](https://docs.finix.com/guides/platform-payments/monetizing-payments/platform-residuals)
+
+## Guides and checks
+
+- [First Finix and QuickBooks sandbox payment](SANDBOX_SETUP.md)
+- [External API and adapter guide](INTEGRATION_GUIDE.md)
+- [Google Cloud Run and Neon deployment](DEPLOY.md)
+- [Production and residual activation](PRODUCTION_CHECKLIST.md)
+- [Design notes and visual verification](DESIGN_SYSTEM.md)
+
+```sh
+python -m unittest -v
+PAYLINK_TEST_POSTGRES=postgresql://localhost/paylink_test python -m unittest -v
+python -m pip check
+pip-audit --local
+```
+
+The PostgreSQL tests create and drop isolated test schemas on the supplied disposable database. Provider calls in the test suite are mocked.
