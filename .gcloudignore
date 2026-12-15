@@ -1,0 +1,6 @@
+#!include:.gitignore
+.git/
+.env*
+!.env.example
+*.db-*
+.DS_Store

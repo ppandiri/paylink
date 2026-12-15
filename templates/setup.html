@@ -1,0 +1,63 @@
+{% extends "task.html" %}
+{% block title %}Integration setup · Magnus{% endblock %}
+{% block content %}
+{% set active = processor and processor.status == 'APPROVED' and price and (sandbox_test and price.accepted or effective and effective.id == price.id) %}
+{% set connected = qbo and qbo.status == 'connected' %}
+{% set current = 2 if not price or not price.accepted else (3 if not active else 4) %}
+<section class="task-layout">
+<ol class="progress-steps" aria-label="Setup progress">{% for label in ['Business','Pricing','Finix','QuickBooks'] %}<li {% if loop.index == current %}aria-current="step"{% elif loop.index < current %}class="complete"{% endif %}>{{ label }}</li>{% endfor %}</ol>
+<h1>{{ 'Integration settings' if active and connected else 'Set up payments' }}.</h1><p>{{ seller.name }}</p>
+{% for message in get_flashed_messages() %}<p class="state" role="status">{{ message }}</p>{% endfor %}
+{% if not price or not price.accepted %}
+<div class="task-panel"><h2>Review your pricing</h2>
+{% if price %}
+<p>{{ {'interchange_plus':'Interchange plus','interchange_dues':'Interchange plus with dues and assessments','blended':'Blended'}[price.strategy] }}.
+Card markup {{ '%.2f'|format(price.card_bps / 100) }}% + {{ money(price.card_fixed) }}. ACH {{ '%.2f'|format(price.ach_bps / 100) }}% + {{ money(price.ach_fixed) }}.</p>
+<form method="post" action="{{ url_for('web.accept') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="price" value="{{ price.id }}"><label class="check"><input type="checkbox" name="consent" value="yes" required><span>I accept this pricing and the <a href="{{ price.terms_url }}" target="_blank" rel="noopener noreferrer">processing terms</a>.</span></label><button class="button">Accept pricing</button></form>
+{% else %}<p>Your processing proposal is pending. Once Magnus has prepared it, you’ll review the card rates, ACH rates, and terms here.</p>{% endif %}</div>
+{% elif not active %}
+<div class="task-panel"><h2>Verify your business with Finix</h2><p>Finix handles your business verification and settlement details on its secure hosted form.</p>
+<p class="state">Status {{ (processor.status|string).replace('_',' ').lower() if processor else 'not started' }}</p>
+{% if processor and processor.status == 'APPROVED' %}<p>Your pricing is being applied. Checkout becomes available after Finix confirms the assigned profile.</p>{% endif %}
+{% if finix_configured and (not processor or processor.status in ['IN_PROGRESS','UPDATE_REQUESTED']) %}<form method="post" action="{{ url_for('web.onboard') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button">{{ 'Resume Finix onboarding' if processor else 'Continue to Finix' }}</button></form>{% elif not finix_configured %}<p>Finix onboarding is unavailable until the environment has provider credentials.</p>{% endif %}
+{% if processor %}<form class="short-form" method="post" action="{{ url_for('web.refresh_status') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Check status</button></form>{% endif %}</div>
+{% else %}
+<div class="task-panel"><h2>QuickBooks Online</h2>
+{% if connected %}<p class="state">Connected</p><p>You can return to QuickBooks. Magnus checks eligible invoices and records verified payments automatically.</p>
+<form method="post" action="{{ url_for('web.preferences') }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label for="invoice-delivery">Payment link delivery</label>
+<select id="invoice-delivery" name="invoice_delivery">
+<option value="off">Off</option>
+<option value="default_message" {% if portal_url %}selected{% endif %}>QuickBooks default message</option>
+<option value="on_invoice" {% if seller.invoice_message_opt_in %}selected{% endif %}>Link for each invoice</option>
+<option value="separate_email" {% if seller.email_opt_in %}selected{% endif %}>Separate payment email</option>
+</select>
+<button class="button">Save preferences</button></form>
+{% if portal_url %}
+<hr><h3>Set up the default message once</h3>
+<p>In QuickBooks, open <strong>Settings → Custom form styles</strong>. Edit your default invoice style, then add this line under <strong>Content → Footer → Message to customer on</strong>.</p>
+<label for="default-invoice-message">Text to copy</label>
+<textarea id="default-invoice-message" rows="3" readonly>Pay securely with Magnus: {{ portal_url }}</textarea>
+<p>Use <strong>Save and send</strong> as usual. The customer enters the invoice number, billing email, and invoice total to open checkout.</p>
+{% endif %}
+{% if seller.invoice_message_opt_in %}
+<p>Save invoices in QuickBooks without sending them. Magnus adds the link to the customer message. Send through QuickBooks from the list below once the link is ready.</p>
+<hr><h3>Invoices ready to send</h3>
+<form method="post" action="{{ url_for('web.check_invoices') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Check for saved invoices</button></form>
+{% for invoice in invoice_messages %}
+<div class="short-form"><p><strong>{{ invoice.description }}</strong> · {{ money(invoice.cents) }}</p>
+{% if invoice.status in ('sending', 'review') %}<p>Check the delivery status in QuickBooks before sending again.</p>
+{% elif invoice.job_status == 'ready' %}<p>QuickBooks delivery queued.</p>
+{% else %}
+{% if invoice.error %}<p>{{ {'invoice_message_not_ready':'Check for saved invoices to restore the link before sending.', 'invoice_email_missing_or_ineligible':'Add a customer email address in QuickBooks.', 'sandbox_email_recipient_required':'Set the invoice customer email to the configured sandbox test address.'}.get(invoice.error, 'Review this invoice in QuickBooks before retrying.') }}</p>{% endif %}
+<form method="post" action="{{ url_for('web.send_prepared_invoice', payment_id=invoice.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Send through QuickBooks</button></form>
+{% endif %}</div>
+{% else %}<p>Prepared invoices appear here after Magnus checks QuickBooks.</p>{% endfor %}
+{% endif %}
+<hr><form method="post" action="{{ url_for('web.qbo_disconnect') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Disconnect QuickBooks</button></form>
+{% else %}<p>Authorize the company where you create invoices. Magnus leaves its native payment options intact.</p>
+{% if qbo_configured %}<form method="post" action="{{ url_for('web.qbo_start') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button">{{ 'Reconnect QuickBooks' if qbo else 'Connect QuickBooks' }}</button></form>{% else %}<p>QuickBooks authorization is unavailable until Intuit credentials are configured.</p>{% endif %}
+{% endif %}
+</div>{% endif %}
+{% if support %}<p>Need help? <a href="mailto:{{ support }}">Contact support</a>.</p>{% endif %}
+</section>{% endblock %}

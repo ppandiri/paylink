@@ -1,0 +1,16 @@
+{% extends "task.html" %}
+{% block title %}{{ 'Register your business' if registering else 'Sign in' }} · Magnus{% endblock %}
+{% block content %}<section class="task-layout"><h1>{{ 'Register your business' if registering else ('Operator sign-in' if operator else 'Sign in to Magnus') }}.</h1>
+{% if registering %}<p>Start with your business name and contact email. Finix will collect underwriting and bank information during hosted onboarding.</p>{% endif %}
+<div class="task-panel"><form method="post">
+<input type="hidden" name="csrf" value="{{ csrf() }}">
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+{% if registering %}<label>Business name <input name="name" autocomplete="organization" maxlength="120" required></label>{% endif %}
+{% if operator %}<label>Operator credential <input type="password" name="token" autocomplete="current-password" required></label>{% else %}
+<label>Business email <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<label>Password <input type="password" name="password" autocomplete="{{ 'new-password' if registering else 'current-password' }}" {% if registering %}minlength="12" aria-describedby="password-help"{% endif %} maxlength="128" required></label>
+{% if registering %}<small id="password-help">Use at least 12 characters.</small>{% endif %}{% endif %}
+<button class="button">{{ 'Create account' if registering else 'Sign in' }}</button>
+</form></div>
+{% if not operator %}<p>{% if registering %}Already registered? <a href="{{ url_for('web.signin') }}">Sign in</a>.{% else %}New to Magnus? <a href="{{ url_for('web.register') }}">Register your business</a>.{% endif %}</p>{% endif %}
+</section>{% endblock %}
