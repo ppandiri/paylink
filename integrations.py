@@ -148,6 +148,24 @@ class QuickBooks:
         raw = self.raw_invoice(invoice_id)
         return self.normalize(raw) if raw else None
 
+    def find_sent_invoice(self, number, email, total):
+        if not number or len(number) > 21 or not number.isprintable():
+            return None
+        escaped = number.replace("\\", "\\\\").replace("'", "\\'")
+        result = self.request("GET", "/query", params={
+            "query": f"SELECT * FROM Invoice WHERE DocNumber = '{escaped}' MAXRESULTS 2",
+        })
+        rows = result.get("QueryResponse", {}).get("Invoice", [])
+        if len(rows) != 1:
+            return None
+        raw = rows[0]
+        invoice = self.normalize(raw)
+        if (invoice.sent and raw.get("DocNumber") == number and invoice.recipient
+                and invoice.recipient.casefold() == email.casefold() and minor(raw["TotalAmt"]) == total
+                and invoice.cents > 0 and invoice.currency in {"USD", "CAD"}):
+            return invoice
+        return None
+
     def update_invoice_message(self, invoice_id, sync_token, message):
         return self.request("POST", "/invoice", payload={
             "Id": invoice_id, "SyncToken": sync_token, "sparse": True,

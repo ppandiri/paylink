@@ -512,6 +512,56 @@ class SandboxTests(DemoTests):
         self.assertEqual(self.client.post(send_path, data={"csrf": csrf}).status_code, 409)
         smtp.assert_not_called()
 
+    @patch.object(QuickBooks, "request", autospec=True)
+    def test_default_message_link_resolves_sent_invoice_without_worker(self, accounting):
+        merchant = self.ready()
+        with self.app.app_context(), db(write=True) as conn:
+            auth = encrypt({"access": "token", "refresh": "refresh", "expires": now() + 3600, "realm": "123"})
+            conn.execute("INSERT INTO connections(merchant,adapter,external_key,credentials,status) "
+                         "VALUES (?,'quickbooks',?,?,'connected')", (merchant, keyed("realm:123"), auth))
+        self.client.get("/setup")
+        csrf = self.token()
+        self.assertEqual(self.client.post("/setup/preferences", data={
+            "csrf": csrf, "invoice_delivery": "default_message",
+        }).status_code, 302)
+        with self.app.app_context(), db() as conn:
+            portal = conn.execute("SELECT public_key FROM invoice_portals WHERE merchant=?", (merchant,)).fetchone()
+        path = "/pay/" + portal["public_key"]
+        self.assertIn(path.encode(), self.client.get("/setup").data)
+        self.assertIn(b"Original invoice total", self.client.get(path).data)
+        invoice = {"Id": "104", "DocNumber": "O'104", "Balance": "8.34", "TotalAmt": "12.34",
+                   "CustomerRef": {"value": "56"}, "EmailStatus": "EmailSent",
+                   "BillEmail": {"Address": "customer@example.org"}}
+        rows = [invoice]
+
+        def provider(client, method, path, **kwargs):
+            self.assertEqual(client.base, "https://sandbox-quickbooks.api.intuit.com/v3/company/123")
+            self.assertEqual((method, path), ("GET", "/query"))
+            self.assertEqual(kwargs["params"]["query"], "SELECT * FROM Invoice WHERE DocNumber = 'O\\'104' MAXRESULTS 2")
+            return {"QueryResponse": {"Invoice": rows}}
+
+        accounting.side_effect = provider
+        form = {"csrf": csrf, "invoice_number": "O'104", "invoice_email": "Customer@example.org", "invoice_total": "12.34"}
+        wrong_email = self.client.post(path, data=form | {"invoice_email": "other@example.org"})
+        self.assertEqual(wrong_email.status_code, 404)
+        self.assertEqual(self.client.post(path, data=form | {"invoice_total": "8.34"}).data, wrong_email.data)
+        invoice["EmailStatus"] = "NotSet"
+        self.assertEqual(self.client.post(path, data=form).data, wrong_email.data)
+        invoice["EmailStatus"] = "EmailSent"
+        rows.append(invoice | {"Id": "105"})
+        self.assertEqual(self.client.post(path, data=form).data, wrong_email.data)
+        rows.pop()
+        found = self.client.post(path, data=form)
+        self.assertEqual(found.status_code, 303)
+        self.assertEqual(self.client.post(path, data=form).location, found.location)
+        self.assertIn(b"$8.34", self.client.get(found.location).data)
+        invoice["Balance"] = "0.00"
+        self.assertEqual(self.client.post(path, data=form).data, wrong_email.data)
+        self.client.post("/setup/preferences", data={"csrf": csrf, "invoice_delivery": "off"})
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.client.post("/setup/preferences", data={"csrf": csrf, "invoice_delivery": "default_message"})
+        self.assertEqual(self.client.get(path).status_code, 200)
+
     def test_finix_http_transport_environment_and_version(self):
         from unittest.mock import Mock
         response = Mock(status_code=200, content=b'{"id":"MUtest","application":"APtest"}',

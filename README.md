@@ -29,13 +29,13 @@ Copy [.env.example](.env.example) to an ignored local file or set environment va
 
 1. A business registers. A Magnus operator enters an immutable proposal under `/ops`. The business then accepts its rates and terms.
 2. Finix collects business details through hosted seller onboarding. Magnus retrieves application, identity and merchant status, assigns the accepted Fee Profile through the Merchant Profile API, and verifies assignment before opening checkout.
-3. The business connects its QuickBooks company. When invoice-message delivery is enabled, Magnus adds its payment URL to eligible open invoices and preserves the existing customer message. Save the invoice in QuickBooks, then use **Send through QuickBooks** in Magnus to verify the link before sending the original invoice. Finix collects payment on a hosted page.
+3. The business connects QuickBooks and adds its reusable Magnus URL to the default invoice customer message. It can then use **Save and send** in QuickBooks. The customer opens that URL and enters the invoice number, email address, and original total. Magnus finds the sent invoice and uses its current balance for Finix checkout. Businesses can also choose an individual link per invoice in Magnus.
 4. Magnus matches Finix transfer attempts to an issued single-use link and independently checks merchant, application, amount, currency and state. The worker posts the gross verified payment to the original QuickBooks invoice and reads it back to verify the linked amount.
 5. Finix collects fees and handles settlement. Magnus reports fee lines, estimates, and imported Finix billing settlements individually. Sandbox figures are labeled simulated.
 
 Intuit’s `InvoiceLink` is read-only. Magnus preserves the native Pay Now controls and invoice content. A third-party payment can still occur after a customer opens a Finix page. Magnus limits hosted link validity and flags conflicting accounting balances. Refunds, disputes, bank returns and net settlement adjustments require operator accounting review. ACH is disabled per merchant until verified and enabled by an operator. [Intuit invoice reference](https://developer.intuit.com/docs/api/accounting/invoice) · [Finix platform pricing](https://finix.com/pricing/platforms) · [Finix residuals](https://docs.finix.com/guides/platform-payments/monetizing-payments/platform-residuals)
 
-QuickBooks can send an invoice from its own UI before Magnus sees it. The checked send flow in Magnus ensures the link is present before it requests delivery. Updating the customer message on an open invoice that was already sent does not resend the email. A send with an unknown outcome requires review in QuickBooks before any resend.
+The default message applies when the merchant uses the configured QuickBooks invoice style and retains its message. The reusable link resolves invoices on demand. With individual invoice links, QuickBooks can send an invoice before Magnus sees it. Use the checked send flow in Magnus for that mode. Updating an open invoice that was already sent does not resend its email.
 
 ## Guides and checks
 

@@ -28,12 +28,20 @@ Card markup {{ '%.2f'|format(price.card_bps / 100) }}% + {{ money(price.card_fix
 <label for="invoice-delivery">Payment link delivery</label>
 <select id="invoice-delivery" name="invoice_delivery">
 <option value="off">Off</option>
-<option value="on_invoice" {% if seller.invoice_message_opt_in %}selected{% endif %}>On the QuickBooks invoice</option>
+<option value="default_message" {% if portal_url %}selected{% endif %}>QuickBooks default message</option>
+<option value="on_invoice" {% if seller.invoice_message_opt_in %}selected{% endif %}>Link for each invoice</option>
 <option value="separate_email" {% if seller.email_opt_in %}selected{% endif %}>Separate payment email</option>
 </select>
-<p>Save invoices in QuickBooks without sending them. Magnus adds the link to the customer message. Send through QuickBooks from the list below once the link is ready.</p>
 <button class="button">Save preferences</button></form>
+{% if portal_url %}
+<hr><h3>Set up the default message once</h3>
+<p>In QuickBooks, open <strong>Settings → Custom form styles</strong>. Edit your default invoice style, then add this line under <strong>Content → Footer → Message to customer on</strong>.</p>
+<label for="default-invoice-message">Text to copy</label>
+<textarea id="default-invoice-message" rows="3" readonly>Pay securely with Magnus: {{ portal_url }}</textarea>
+<p>Use <strong>Save and send</strong> as usual. The customer enters the invoice number, billing email, and invoice total to open checkout.</p>
+{% endif %}
 {% if seller.invoice_message_opt_in %}
+<p>Save invoices in QuickBooks without sending them. Magnus adds the link to the customer message. Send through QuickBooks from the list below once the link is ready.</p>
 <hr><h3>Invoices ready to send</h3>
 <form method="post" action="{{ url_for('web.check_invoices') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-outline">Check for saved invoices</button></form>
 {% for invoice in invoice_messages %}

@@ -10,13 +10,13 @@ import click
 from flask import (
     Blueprint, Flask, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for,
 )
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, TooManyRequests
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import jobs
 from config import configure
-from integrations import ProviderError, QuickBooks, ReviewRequired, major
-from payments import PaymentError, create_request, initialize_checkout, merchant_lock
+from integrations import ProviderError, QuickBooks, ReviewRequired, major, minor
+from payments import PaymentError, accounting_call, active_checkout, create_request, initialize_checkout, merchant_lock
 from processors import Finix
 from revenue import ASSUMPTIONS, STRATEGIES, effective, latest, monthly
 from security import decrypt, digest, dump, encrypt, finix_signature, keyed, new_key, signature, valid_email
@@ -104,7 +104,7 @@ def headers(response):
     })
     if current_app.config["SESSION_COOKIE_SECURE"]:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
-    if request.path.startswith(("/p/", "/api/", "/ops", "/setup", "/auth/", "/hooks/")):
+    if request.path.startswith(("/p/", "/pay/", "/api/", "/ops", "/setup", "/auth/", "/hooks/")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -230,6 +230,8 @@ def setup():
         processor = conn.execute("SELECT * FROM processors WHERE merchant=?", (merchant,)).fetchone()
         qbo = conn.execute("SELECT status FROM connections WHERE merchant=? AND adapter='quickbooks'",
                            (merchant,)).fetchone()
+        portal = conn.execute("SELECT public_key FROM invoice_portals WHERE merchant=? AND enabled=1",
+                              (merchant,)).fetchone()
         invoice_messages = []
         if seller["invoice_message_opt_in"] and qbo and qbo["status"] == "connected":
             invoice_messages = conn.execute(
@@ -242,6 +244,8 @@ def setup():
     return render_template("setup.html", seller=seller, price=price, effective=current, processor=processor, qbo=qbo,
                            finix_configured=bool(current_app.config["FINIX_APPLICATION_ID"]), invoice_messages=invoice_messages,
                            sandbox_test=current_app.config["FINIX_SANDBOX_TEST_MERCHANT"] == merchant,
+                           portal_url=(current_app.config["PUBLIC_BASE_URL"] + url_for("web.find_invoice",
+                                       public_key=portal["public_key"])) if portal else None,
                            qbo_configured=qbo_configured())
 
 
@@ -318,6 +322,11 @@ def preferences():
         seller = merchant_lock(conn, merchant)
         if on_invoice and not seller["invoice_message_opt_in"]:
             enqueue(conn, merchant, "poll", "1", f"invoice-message-poll:{merchant}:{now() // 30}", data="1")
+        if method == "default_message":
+            conn.execute("INSERT INTO invoice_portals(merchant,public_key) VALUES (?,?) "
+                         "ON CONFLICT(merchant) DO UPDATE SET enabled=1", (merchant, new_key()))
+        else:
+            conn.execute("UPDATE invoice_portals SET enabled=0 WHERE merchant=?", (merchant,))
         conn.execute("UPDATE merchants SET email_opt_in=?,invoice_message_opt_in=? WHERE id=?",
                      (int(separate_email), int(on_invoice), merchant))
         audit(conn, merchant, "delivery_preference_updated", merchant)
@@ -440,6 +449,51 @@ def qbo_disconnect():
                          "WHERE merchant=? AND adapter='quickbooks'", (merchant,))
             audit(conn, merchant, "quickbooks_disconnected", merchant)
     return redirect(url_for("setup"))
+
+
+@web.route("/pay/<public_key>", methods=["GET", "POST"])
+def find_invoice(public_key):
+    with db(write=request.method == "POST") as conn:
+        portal = conn.execute(
+            "SELECT p.merchant,m.name FROM invoice_portals p JOIN merchants m ON m.id=p.merchant "
+            "WHERE p.public_key=? AND p.enabled=1", (public_key,),
+        ).fetchone()
+        if not portal:
+            abort(404)
+        if request.method == "GET":
+            return render_template("find_invoice.html", business=portal["name"])
+        merchant = portal["merchant"]
+        ip_ok = rate(conn, "invoice-lookup-ip:" + (request.remote_addr or ""), 10)
+        portal_ok = rate(conn, "invoice-lookup-merchant:" + merchant, 30)
+        if not ip_ok or not portal_ok:
+            return error_response(TooManyRequests())
+        merchant_lock(conn, merchant)
+        enabled = conn.execute("SELECT enabled FROM invoice_portals WHERE merchant=?", (merchant,)).fetchone()
+        if not enabled or not enabled["enabled"]:
+            abort(404)
+        connection = conn.execute("SELECT * FROM connections WHERE merchant=? AND adapter='quickbooks' "
+                                  "AND status='connected'", (merchant,)).fetchone()
+        number = request.form.get("invoice_number", "").strip()
+        email = request.form.get("invoice_email", "").strip()
+        amount = request.form.get("invoice_total", "").strip()
+        invoice = None
+        if connection and valid_email(email) and re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,2})?", amount):
+            invoice = accounting_call(conn, connection, "find_sent_invoice", number, email, minor(amount))
+        if invoice:
+            payment = conn.execute("SELECT * FROM payment_requests WHERE merchant=? AND adapter=? "
+                                   "AND external_key=? AND invoice_id=?",
+                                   (merchant, connection["adapter"], connection["external_key"], invoice.id)).fetchone()
+            if not payment:
+                payment = create_request(conn, merchant, invoice.cents, invoice.currency, invoice.description,
+                                         connection=connection, invoice=invoice)
+            if (payment["status"] == "open" and payment["customer_id"] == invoice.customer
+                    and payment["currency"] == invoice.currency):
+                if payment["cents"] == invoice.cents or not active_checkout(conn, payment):
+                    if payment["cents"] != invoice.cents:
+                        conn.execute("UPDATE payment_requests SET cents=? WHERE id=?",
+                                     (invoice.cents, payment["id"]))
+                    return redirect(url_for("web.checkout", key=payment["public_key"]), code=303)
+        return render_template("find_invoice.html", business=portal["name"], lookup_failed=True), 404
 
 
 @web.get("/p/<key>")
