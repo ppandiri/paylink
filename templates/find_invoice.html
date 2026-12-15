@@ -1,18 +1,26 @@
 {% extends "task.html" %}
 {% block title %}Find your invoice · Magnus{% endblock %}
 {% block content %}
-<section class="task-layout">
-  <h1>Pay {{ business }}.</h1>
-  <p>Enter the details from your QuickBooks invoice.</p>
-  {% if lookup_failed %}<p role="alert">We couldn’t find a payable invoice with those details. Check the invoice or contact the business that sent it.</p>{% endif %}
-  <form method="post" class="task-panel">
+<section class="task-layout invoice-lookup">
+  <h1>Find your invoice</h1>
+  <p>Enter the details on your QuickBooks invoice from {{ business }}.</p>
+  <form method="post" class="task-panel invoice-lookup-form">
     <input type="hidden" name="csrf" value="{{ csrf() }}">
-    <label for="invoice-number">Invoice number</label>
-    <input id="invoice-number" name="invoice_number" maxlength="21" required>
-    <label for="invoice-email">Email address on the invoice</label>
-    <input id="invoice-email" name="invoice_email" type="email" maxlength="254" required>
-    <label for="invoice-total">Original invoice total</label>
-    <input id="invoice-total" name="invoice_total" inputmode="decimal" placeholder="123.45" maxlength="12" required>
+    {% if lookup_failed %}
+    <p class="invoice-lookup-error" role="alert">We couldn’t find an unpaid invoice with those details. Check the invoice or contact the business that sent it.</p>
+    {% endif %}
+    <div class="invoice-lookup-field">
+      <label for="invoice-number">Invoice number</label>
+      <input id="invoice-number" name="invoice_number" spellcheck="false" maxlength="21" required>
+    </div>
+    <div class="invoice-lookup-field">
+      <label for="invoice-email">Email address on the invoice</label>
+      <input id="invoice-email" name="invoice_email" type="email" autocomplete="email" maxlength="254" required>
+    </div>
+    <div class="invoice-lookup-field">
+      <label for="invoice-total">Original invoice total</label>
+      <input id="invoice-total" name="invoice_total" inputmode="decimal" placeholder="123.45" maxlength="12" required>
+    </div>
     <button class="button">Find invoice</button>
   </form>
 </section>
