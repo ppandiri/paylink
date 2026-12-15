@@ -18,7 +18,7 @@ from integrations import ProviderError, QuickBooks
 from processors import Finix
 from revenue import estimate, monthly
 from security import decrypt, digest, encrypt, keyed, signature
-from storage import db, migrate, now
+from storage import db, enqueue, migrate, now
 
 
 class DemoTests(unittest.TestCase):
@@ -439,6 +439,78 @@ class SandboxTests(DemoTests):
         with self.app.app_context(), db() as conn:
             self.assertEqual(conn.execute("SELECT accounting_id FROM transactions").fetchone()["accounting_id"], "77")
             self.assertIsNotNone(conn.execute("SELECT 1 FROM audit_events WHERE action='accounting_verified'").fetchone())
+
+    @patch("jobs.send_email")
+    @patch.object(Finix, "request", autospec=True)
+    @patch.object(QuickBooks, "request", autospec=True)
+    def test_quickbooks_invoice_message_and_guarded_send(self, accounting, provider, smtp):
+        merchant = self.ready()
+        with self.app.app_context(), db(write=True) as conn:
+            auth = encrypt({"access": "token", "refresh": "refresh", "expires": now() + 3600, "realm": "123"})
+            conn.execute("INSERT INTO connections(merchant,adapter,external_key,credentials,status) "
+                         "VALUES (?,'quickbooks',?,?,'connected')", (merchant, keyed("realm:123"), auth))
+        self.client.get("/setup")
+        csrf = self.token()
+        original_memo = "Thanks for your business.\nYour reference is B42."
+        invoice = {"Id": "104", "SyncToken": "0", "CustomerRef": {"value": "56"}, "DocNumber": "104",
+                   "Balance": "12.34", "EmailStatus": "NotSet", "BillEmail": {"Address": "qa@example.org"},
+                   "CustomerMemo": {"value": original_memo}}
+        writes = []
+        sends = []
+        provider.side_effect = lambda client, method, path, **kwargs: self.wire(method, path, **kwargs)
+
+        def quickbooks(client, method, path, **kwargs):
+            if path == "/query":
+                return {"QueryResponse": {"Invoice": [invoice]}}
+            if path == "/invoice/104":
+                return {"Invoice": invoice}
+            if path == "/invoice" and method == "POST":
+                edit = kwargs["payload"]
+                self.assertEqual(set(edit), {"Id", "SyncToken", "sparse", "CustomerMemo"})
+                self.assertTrue(edit["sparse"])
+                self.assertEqual(edit["SyncToken"], invoice["SyncToken"])
+                # The URL must already resolve when QuickBooks receives it.
+                with db() as conn:
+                    self.assertIsNotNone(conn.execute("SELECT id FROM payment_requests WHERE invoice_id='104'").fetchone())
+                writes.append(edit)
+                invoice.update(CustomerMemo=edit["CustomerMemo"], SyncToken=str(len(writes)))
+                return {"Invoice": invoice}
+            if path == "/invoice/104/send" and method == "POST":
+                self.assertEqual(kwargs["params"], {"sendTo": "qa@example.org"})
+                self.assertEqual(kwargs["headers"], {"Content-Type": "application/octet-stream"})
+                sends.append(invoice["CustomerMemo"]["value"])
+                invoice["EmailStatus"] = "EmailSent"
+                return {"Invoice": invoice}
+            raise AssertionError((method, path))
+
+        accounting.side_effect = quickbooks
+        self.assertEqual(self.client.post("/setup/preferences", data={
+            "csrf": csrf, "invoice_delivery": "on_invoice",
+        }).status_code, 302)
+        self.drain()
+        with self.app.app_context(), db() as conn:
+            payment = conn.execute("SELECT * FROM payment_requests WHERE merchant=?", (merchant,)).fetchone()
+        expected = original_memo + "\nPay securely with Magnus: http://localhost:8000/p/" + payment["public_key"]
+        self.assertEqual(invoice["CustomerMemo"]["value"], expected)
+        self.assertIn(b"Send through QuickBooks", self.client.get("/setup").data)
+        self.assertEqual(self.client.get("/p/" + payment["public_key"]).status_code, 200)
+
+        send_path = f"/setup/invoices/{payment['id']}/send"
+        invoice["CustomerMemo"]["value"] = original_memo
+        self.assertEqual(self.client.post(send_path, data={"csrf": csrf}).status_code, 302)
+        self.drain()
+        self.assertEqual(sends, [])
+        with self.app.app_context(), db(write=True) as conn:
+            enqueue(conn, merchant, "invoice", "104", "draft-edited")
+            enqueue(conn, merchant, "invoice", "104", "draft-edited-retry")
+        self.drain()
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(self.client.post(send_path, data={"csrf": csrf}).status_code, 302)
+        self.assertEqual(self.client.post(send_path, data={"csrf": csrf}).status_code, 302)
+        self.drain()
+        self.assertEqual(sends, [expected])
+        self.assertEqual(self.client.post(send_path, data={"csrf": csrf}).status_code, 409)
+        smtp.assert_not_called()
 
     def test_finix_http_transport_environment_and_version(self):
         from unittest.mock import Mock

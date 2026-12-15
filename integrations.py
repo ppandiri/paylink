@@ -121,7 +121,8 @@ class QuickBooks:
              payload={"token": refresh}, auth=(cfg["QBO_CLIENT_ID"], cfg["QBO_CLIENT_SECRET"]))
 
     def request(self, method, path, **kwargs):
-        return call("qbo", method, self.base + path, headers=self.headers, **kwargs)[0]
+        headers = self.headers | kwargs.pop("headers", {})
+        return call("qbo", method, self.base + path, headers=headers, **kwargs)[0]
 
     @staticmethod
     def normalize(raw):
@@ -146,6 +147,18 @@ class QuickBooks:
     def invoice(self, invoice_id):
         raw = self.raw_invoice(invoice_id)
         return self.normalize(raw) if raw else None
+
+    def update_invoice_message(self, invoice_id, sync_token, message):
+        return self.request("POST", "/invoice", payload={
+            "Id": invoice_id, "SyncToken": sync_token, "sparse": True,
+            "CustomerMemo": {"value": message},
+        })["Invoice"]
+
+    def send_invoice(self, invoice_id, recipient):
+        if not invoice_id.isascii() or not invoice_id.isdigit():
+            raise ValueError("Invalid invoice ID")
+        return self.request("POST", f"/invoice/{invoice_id}/send", params={"sendTo": recipient},
+                            headers={"Content-Type": "application/octet-stream"}, data=b"")["Invoice"]
 
     def find_payment(self, invoice_id, reference):
         raw = self.raw_invoice(invoice_id)

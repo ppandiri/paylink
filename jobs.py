@@ -1,5 +1,6 @@
 """Durable jobs and reconciliation. Run with `flask --app app worker`."""
 import logging
+import re
 import smtplib
 import ssl
 import time
@@ -9,15 +10,17 @@ from urllib.parse import urlsplit
 import simplejson
 from flask import current_app
 
-from integrations import ProviderError, ReviewRequired, call, major, minor
+from integrations import ProviderError, QuickBooks, ReviewRequired, call, major, minor
 from payments import (
-    PaymentError, accounting_call, active_checkout, create_request, event, merchant_lock,
+    PaymentError, accounting_call, active_checkout, checkout_processor, create_request, event, merchant_lock,
     payment_url, processor, read_invoice, set_transaction_state, verify_payment,
 )
 from processors import Finix
 from revenue import apply_price, effective
 from security import decrypt, dump, signature, valid_email
 from storage import audit, db, enqueue, now
+
+INVOICE_PAYMENT_LABEL = "Pay securely with Magnus: "
 
 
 def poll(conn, merchant, job):
@@ -38,7 +41,7 @@ def poll(conn, merchant, job):
             enqueue(conn, merchant["id"], "invoice", invoice_id, f"{job['job_key']}:open:{invoice_id}")
     rows = accounting_call(conn, connection, "outstanding", page)
     for invoice in rows:
-        if invoice.cents > 0 and invoice.sent:
+        if invoice.cents > 0 and (invoice.sent or merchant["invoice_message_opt_in"]):
             enqueue(conn, merchant["id"], "invoice", invoice.id, f"{job['job_key']}:{invoice.id}")
     if len(rows) == 100:
         enqueue(conn, merchant["id"], "poll", str(page + 1), f"{job['job_key']}:next", data=str(page + 1))
@@ -58,7 +61,7 @@ def apply_invoice(conn, merchant, job):
         if row and row["status"] == "open" and not active_checkout(conn, row):
             conn.execute("UPDATE payment_requests SET status='closed' WHERE id=?", (row["id"],))
         return
-    if not invoice.sent or invoice.currency not in {"USD", "CAD"}:
+    if not (invoice.sent or merchant["invoice_message_opt_in"]) or invoice.currency not in {"USD", "CAD"}:
         return
     if row:
         if row["status"] == "open" and not active_checkout(conn, row):
@@ -70,7 +73,9 @@ def apply_invoice(conn, merchant, job):
         row = create_request(conn, merchant["id"], invoice.cents, invoice.currency, invoice.description,
                              connection=connection, invoice=invoice)
     enabled = conn.execute("SELECT status FROM processors WHERE merchant=?", (merchant["id"],)).fetchone()
-    if row["status"] == "open" and merchant["email_opt_in"] and enabled and enabled["status"] == "APPROVED" and effective(conn, merchant["id"]):
+    if row["status"] == "open" and merchant["invoice_message_opt_in"]:
+        enqueue(conn, merchant["id"], "invoice_message", row["id"], "message:" + job["job_key"])
+    elif row["status"] == "open" and merchant["email_opt_in"] and enabled and enabled["status"] == "APPROVED" and effective(conn, merchant["id"]):
         enqueue(conn, merchant["id"], "email", row["id"], "email:" + row["id"])
 
 
@@ -79,9 +84,109 @@ def scoped(conn, table, merchant, subject):
     return conn.execute(f"SELECT * FROM {table} WHERE merchant=? AND id=?", (merchant, subject)).fetchone()
 
 
+def invoice_for_message(conn, payment):
+    raw = accounting_call(conn, payment, "raw_invoice", payment["invoice_id"])
+    if not raw:
+        raise ReviewRequired("invoice_missing")
+    invoice = QuickBooks.normalize(raw)
+    if (invoice.id != payment["invoice_id"] or invoice.customer != payment["customer_id"]
+            or invoice.currency != payment["currency"] or invoice.cents <= 0):
+        raise ReviewRequired("invoice_message_ineligible")
+    return raw, invoice
+
+
+def invoice_message_text(raw, payment):
+    memo = raw.get("CustomerMemo", {}).get("value") or ""
+    link = INVOICE_PAYMENT_LABEL + payment_url(payment["public_key"])
+    existing = re.compile("^" + re.escape(INVOICE_PAYMENT_LABEL) + r"https://[^/\s]+/p/"
+                          + re.escape(payment["public_key"]) + "$")
+    lines = memo.splitlines()
+    own_lines = [line for line in lines if line == link or existing.fullmatch(line)]
+    if own_lines == [link]:
+        return memo
+    original = "\n".join(line for line in lines if line not in own_lines) if own_lines else memo
+    result = (original + ("" if original.endswith("\n") else "\n") if original else "") + link
+    if len(result.encode("utf-16-le")) // 2 > 1000:
+        raise ReviewRequired("invoice_message_too_long")
+    return result
+
+
+def publish_invoice_message(conn, merchant, job):
+    payment = scoped(conn, "payment_requests", merchant["id"], job["subject"])
+    if not payment or payment["status"] != "open" or not merchant["invoice_message_opt_in"]:
+        return
+    checkout_processor(conn, merchant)
+    raw, invoice = invoice_for_message(conn, payment)
+    message = invoice_message_text(raw, payment)
+    if message != (raw.get("CustomerMemo", {}).get("value") or ""):
+        updated = accounting_call(conn, payment, "update_invoice_message", invoice.id, raw["SyncToken"], message)
+        if str(updated.get("Id")) != invoice.id or updated.get("CustomerMemo", {}).get("value") != message:
+            raise ReviewRequired("invoice_message_update_unverified")
+        audit(conn, merchant["id"], "invoice_message_added", payment["id"])
+    conn.execute(
+        "INSERT INTO invoice_messages VALUES (?,?) ON CONFLICT(payment) DO UPDATE SET status=excluded.status "
+        "WHERE excluded.status='sent'",
+        (payment["id"], "sent" if invoice.sent else "ready"),
+    )
+
+
+def prepare_invoice_send(conn, merchant, job):
+    payment = scoped(conn, "payment_requests", merchant["id"], job["subject"])
+    if not payment or payment["status"] != "open" or not merchant["invoice_message_opt_in"]:
+        return
+    checkout_processor(conn, merchant)
+    raw, invoice = invoice_for_message(conn, payment)
+    if invoice.sent:
+        conn.execute("UPDATE invoice_messages SET status='sent' WHERE payment=?", (payment["id"],))
+        return
+    if not valid_email(invoice.recipient):
+        raise ReviewRequired("invoice_email_missing_or_ineligible")
+    cfg = current_app.config
+    if cfg["PAYLINK_MODE"] != "production" and invoice.recipient != cfg["EMAIL_TEST_TO"]:
+        raise ReviewRequired("sandbox_email_recipient_required")
+    if invoice_message_text(raw, payment) != raw.get("CustomerMemo", {}).get("value"):
+        raise ReviewRequired("invoice_message_not_ready")
+    claimed = conn.execute("UPDATE invoice_messages SET status='sending' WHERE payment=? AND status='ready'",
+                           (payment["id"],))
+    return payment if claimed.rowcount else None
+
+
+def finish_invoice_send(job, payment):
+    with db(write=True) as conn:
+        merchant = merchant_lock(conn, job["merchant"])
+        error = None
+        try:
+            if not merchant["invoice_message_opt_in"]:
+                raise ReviewRequired("invoice_message_delivery_disabled")
+            current = scoped(conn, "payment_requests", merchant["id"], payment["id"])
+            if not current or current["status"] != "open":
+                raise ReviewRequired("invoice_message_ineligible")
+            raw, invoice = invoice_for_message(conn, payment)
+            if invoice_message_text(raw, payment) != raw.get("CustomerMemo", {}).get("value"):
+                raise ReviewRequired("invoice_message_not_ready")
+            if not invoice.sent:
+                cfg = current_app.config
+                if not valid_email(invoice.recipient) or (
+                    cfg["PAYLINK_MODE"] != "production" and invoice.recipient != cfg["EMAIL_TEST_TO"]
+                ):
+                    raise ReviewRequired("invoice_email_missing_or_ineligible")
+                result = accounting_call(conn, payment, "send_invoice", invoice.id, invoice.recipient)
+                if (str(result.get("Id")) != invoice.id or result.get("EmailStatus") != "EmailSent"
+                        or result.get("CustomerMemo", {}).get("value") != raw["CustomerMemo"]["value"]):
+                    raise ReviewRequired("invoice_send_unverified")
+        except ReviewRequired as exc:
+            error = str(exc)
+        except (ProviderError, PaymentError, KeyError, ValueError, TypeError):
+            error = "invoice_delivery_outcome_unknown"
+        conn.execute("UPDATE invoice_messages SET status=? WHERE payment=?",
+                     ("review" if error else "sent", payment["id"]))
+        audit(conn, merchant["id"], error or "quickbooks_invoice_sent", payment["id"])
+        update_job(conn, job, "review" if error else "done", error)
+
+
 def email_job(conn, merchant, job):
     payment = scoped(conn, "payment_requests", merchant["id"], job["subject"])
-    if not payment or not merchant["email_opt_in"] or payment["status"] != "open":
+    if not payment or not merchant["email_opt_in"] or merchant["invoice_message_opt_in"] or payment["status"] != "open":
         return
     processor(conn, merchant["id"], initiating=True)
     invoice = read_invoice(conn, payment)
@@ -353,7 +458,8 @@ HANDLERS = {
     "poll": poll, "invoice": apply_invoice, "email": email_job, "accounting": accounting,
     "accounting_post": accounting_post, "accounting_verify": accounting_verify, "onboarding": onboarding,
     "checkout_reconcile": reconcile_checkout, "transfer": transfer, "refund": refund, "ach_return": ach_return,
-    "fees": fees, "outbound": outbound,
+    "fees": fees, "outbound": outbound, "invoice_message": publish_invoice_message,
+    "invoice_send": prepare_invoice_send,
 }
 
 
@@ -418,7 +524,10 @@ def run_one():
         else:
             update_job(conn, job, "dispatching" if prepared else "done")
     if prepared:
-        finish_dispatch(job, prepared)
+        if job["kind"] == "invoice_send":
+            finish_invoice_send(job, prepared)
+        else:
+            finish_dispatch(job, prepared)
     return True
 
 

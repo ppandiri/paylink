@@ -103,6 +103,28 @@ def active_checkout(conn, payment):
                         (payment["id"],)).fetchone()
 
 
+def checkout_processor(conn, merchant):
+    client, local = processor(conn, merchant["id"], initiating=True)
+    remote = client.merchant(local["provider_merchant"])
+    if client.status(remote) != "APPROVED":
+        conn.execute("UPDATE processors SET status=? WHERE merchant=?", (client.status(remote), merchant["id"]))
+        raise PaymentError("processor_unavailable", 503)
+    price = effective(conn, merchant["id"])
+    offered = latest(conn, merchant["id"])
+    if not local["profile_id"] or remote.get("merchant_profile") != local["profile_id"]:
+        raise PaymentError("merchant_pricing_not_active", 503)
+    priced = bool(price and offered and price["id"] == offered["id"] and price["fee_profile"] and
+                  client.fee_profile(local["profile_id"]) == price["fee_profile"])
+    sandbox_test = (
+        not priced and price is None and offered and offered["accepted"] and client.sandbox and
+        current_app.config["PAYLINK_MODE"] == "sandbox" and remote.get("processor") == "DUMMY_V1" and
+        merchant["id"] == current_app.config["FINIX_SANDBOX_TEST_MERCHANT"]
+    )
+    if not priced and not sandbox_test:
+        raise PaymentError("merchant_pricing_not_active", 503)
+    return client, local, offered, priced
+
+
 def initialize_checkout(conn, payment, merchant):
     if payment["status"] != "open" or (payment["expires"] and payment["expires"] <= now()):
         raise PaymentError("payment_unavailable")
@@ -125,24 +147,7 @@ def initialize_checkout(conn, payment, merchant):
             raise PaymentError("processing_disabled")
         persist_payment(conn, payment, None, "demo_" + new_key(), "demo", "paid")
         return None
-    client, local = processor(conn, merchant["id"], initiating=True)
-    remote = client.merchant(local["provider_merchant"])
-    if client.status(remote) != "APPROVED":
-        conn.execute("UPDATE processors SET status=? WHERE merchant=?", (client.status(remote), merchant["id"]))
-        raise PaymentError("processor_unavailable", 503)
-    price = effective(conn, merchant["id"])
-    offered = latest(conn, merchant["id"])
-    if not local["profile_id"] or remote.get("merchant_profile") != local["profile_id"]:
-        raise PaymentError("merchant_pricing_not_active", 503)
-    priced = bool(price and offered and price["id"] == offered["id"] and price["fee_profile"] and
-                  client.fee_profile(local["profile_id"]) == price["fee_profile"])
-    sandbox_test = (
-        not priced and price is None and offered and offered["accepted"] and client.sandbox and
-        current_app.config["PAYLINK_MODE"] == "sandbox" and remote.get("processor") == "DUMMY_V1" and
-        merchant["id"] == current_app.config["FINIX_SANDBOX_TEST_MERCHANT"]
-    )
-    if not priced and not sandbox_test:
-        raise PaymentError("merchant_pricing_not_active", 503)
+    client, local, offered, priced = checkout_processor(conn, merchant)
     if active:
         if active["status"] == "active" and active["expires"] > now() + 10:
             return decrypt(active["token"])
@@ -151,7 +156,7 @@ def initialize_checkout(conn, payment, merchant):
     if minutes < 1:
         raise PaymentError("payment_unavailable")
     methods = ["PAYMENT_CARD"]
-    if not sandbox_test and merchant["allow_ach"] and payment["currency"] == "USD":
+    if priced and merchant["allow_ach"] and payment["currency"] == "USD":
         # ACH permission is opted in only after an operator verifies the merchant's underwriting.
         methods.append("BANK_ACCOUNT")
     identifier = uuid.uuid4().hex
@@ -166,7 +171,7 @@ def initialize_checkout(conn, payment, merchant):
          "card_ach" if len(methods) == 2 else "card", "active", payment["cents"], payment["currency"], now(), expiry,
          int(priced)),
     )
-    if sandbox_test:
+    if not priced:
         audit(conn, merchant["id"], "sandbox_checkout_without_custom_pricing", identifier)
     enqueue(conn, merchant["id"], "checkout_reconcile", identifier, "checkout:" + identifier, delay=60)
     return row["link_url"]

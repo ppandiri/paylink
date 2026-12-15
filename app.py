@@ -230,8 +230,18 @@ def setup():
         processor = conn.execute("SELECT * FROM processors WHERE merchant=?", (merchant,)).fetchone()
         qbo = conn.execute("SELECT status FROM connections WHERE merchant=? AND adapter='quickbooks'",
                            (merchant,)).fetchone()
+        invoice_messages = []
+        if seller["invoice_message_opt_in"] and qbo and qbo["status"] == "connected":
+            invoice_messages = conn.execute(
+                "SELECT p.id,p.description,p.cents,m.status,j.status AS job_status,j.error "
+                "FROM payment_requests p JOIN invoice_messages m ON m.payment=p.id "
+                "LEFT JOIN jobs j ON j.job_key='invoice-send:' || p.id "
+                "WHERE p.merchant=? AND p.status='open' AND m.status<>'sent' "
+                "ORDER BY p.created DESC LIMIT 25", (merchant,),
+            ).fetchall()
     return render_template("setup.html", seller=seller, price=price, effective=current, processor=processor, qbo=qbo,
-                           finix_configured=bool(current_app.config["FINIX_APPLICATION_ID"]),
+                           finix_configured=bool(current_app.config["FINIX_APPLICATION_ID"]), invoice_messages=invoice_messages,
+                           sandbox_test=current_app.config["FINIX_SANDBOX_TEST_MERCHANT"] == merchant,
                            qbo_configured=qbo_configured())
 
 
@@ -301,12 +311,52 @@ def refresh_status():
 @merchant_only
 def preferences():
     merchant = session["merchant"]
+    method = request.form.get("invoice_delivery")
+    on_invoice = method == "on_invoice"
+    separate_email = method == "separate_email" or (method is None and request.form.get("email_opt_in") == "yes")
     with db(write=True) as conn:
-        merchant_lock(conn, merchant)
-        conn.execute("UPDATE merchants SET email_opt_in=? WHERE id=?",
-                     (int(request.form.get("email_opt_in") == "yes"), merchant))
+        seller = merchant_lock(conn, merchant)
+        if on_invoice and not seller["invoice_message_opt_in"]:
+            enqueue(conn, merchant, "poll", "1", f"invoice-message-poll:{merchant}:{now() // 30}", data="1")
+        conn.execute("UPDATE merchants SET email_opt_in=?,invoice_message_opt_in=? WHERE id=?",
+                     (int(separate_email), int(on_invoice), merchant))
         audit(conn, merchant, "delivery_preference_updated", merchant)
     flash("Your preferences were saved.")
+    return redirect(url_for("setup"))
+
+
+@web.post("/setup/invoices/check")
+@merchant_only
+def check_invoices():
+    merchant = session["merchant"]
+    with db(write=True) as conn:
+        if not merchant_lock(conn, merchant)["invoice_message_opt_in"]:
+            abort(409)
+        enqueue(conn, merchant, "poll", "1", f"invoice-message-poll:{merchant}:{now() // 30}", data="1")
+    flash("Invoice check queued.")
+    return redirect(url_for("setup"))
+
+
+@web.post("/setup/invoices/<payment_id>/send")
+@merchant_only
+def send_prepared_invoice(payment_id):
+    merchant = session["merchant"]
+    with db(write=True) as conn:
+        if not merchant_lock(conn, merchant)["invoice_message_opt_in"]:
+            abort(409)
+        row = conn.execute(
+            "SELECT m.status FROM invoice_messages m JOIN payment_requests p ON p.id=m.payment "
+            "WHERE p.merchant=? AND p.id=? AND p.status='open'", (merchant, payment_id),
+        ).fetchone()
+        if not row:
+            abort(404)
+        if row["status"] != "ready":
+            abort(409)
+        key = "invoice-send:" + payment_id
+        enqueue(conn, merchant, "invoice_send", payment_id, key)
+        conn.execute("UPDATE jobs SET status='ready',error=NULL,attempts=0,due=? WHERE job_key=? AND status='review'",
+                     (now(), key))
+    flash("QuickBooks invoice delivery queued.")
     return redirect(url_for("setup"))
 
 
