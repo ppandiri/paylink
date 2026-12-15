@@ -28,7 +28,7 @@ Card markup {{ '%.2f'|format(price.card_bps / 100) }}% + {{ money(price.card_fix
 <label for="invoice-delivery">Payment link delivery</label>
 <select id="invoice-delivery" name="invoice_delivery">
 <option value="off">Off</option>
-<option value="on_invoice" {% if seller.invoice_message_opt_in %}selected{% endif %}>In the QuickBooks customer message</option>
+<option value="on_invoice" {% if seller.invoice_message_opt_in %}selected{% endif %}>On the QuickBooks invoice</option>
 <option value="separate_email" {% if seller.email_opt_in %}selected{% endif %}>Separate payment email</option>
 </select>
 <p>Save invoices in QuickBooks without sending them. Magnus adds the link to the customer message. Send through QuickBooks from the list below once the link is ready.</p>
